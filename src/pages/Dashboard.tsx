@@ -2183,10 +2183,11 @@ const Dashboard = ({ vistaPos = false }: { vistaPos?: boolean }) => {
     }, [showPOS])
 
     // En móvil el POS arranca abierto cuando el módulo está activo: replica el
-    // comportamiento de desktop, donde el panel no tiene cierre.
+    // comportamiento de desktop, donde el panel no tiene cierre. Con el POS en su
+    // propia pantalla, Pedidos arranca en la lista: el alta vive en Punto de venta.
     useEffect(() => {
-        setShowPosMovil(posActivo)
-    }, [posActivo])
+        setShowPosMovil(posActivo && (vistaPos || !posEnPaginaAparte))
+    }, [posActivo, vistaPos, posEnPaginaAparte])
 
     const handlePedidoManualCreado = async (pedidoId: number, pedido?: Partial<PosEditablePedido>) => {
         // El POS es un flujo de carga continua: después de anotar un pedido el
