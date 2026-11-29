@@ -31,6 +31,8 @@ export interface PosItemVista {
     editable: boolean
 }
 
+export const BEEPERS = Array.from({ length: 14 }, (_, i) => `B${i + 1}`)
+
 export const formatoPesos = (valor: number) =>
     `$${valor.toLocaleString('es-AR', { minimumFractionDigits: 0 })}`
 
@@ -52,6 +54,8 @@ export interface PosPedidoDatos {
     direccion: string
     costoEnvio: string
     notas: string
+    /** Beeper elegido para el takeaway (B1…B14), `null` sin beeper. */
+    beeper?: string | null
     metodoPago: string
     metodos: PosMetodoVista[]
     campos: { nombre: boolean; telefono: boolean; direccion: boolean }
@@ -81,6 +85,7 @@ export interface PosPedidoAcciones {
     onDireccion: (direccion: string, lat: number | null, lng: number | null) => void
     onCostoEnvio: (valor: string) => void
     onNotas: (valor: string) => void
+    onBeeper?: (beeper: string | null) => void
     onMetodoPago: (id: string) => void
     onPaso: (paso: PasoPedidoPos) => void
     onConfirmar: () => void
@@ -209,6 +214,7 @@ export interface SeleccionProductoPos {
     variante?: VariantePos
     varianteSecundaria?: VariantePos
     agregados: AgregadoPos[]
+    ingredientesExcluidos?: number[]
     bebida?: OpcionBebida
 }
 
@@ -299,4 +305,26 @@ export interface PosMovilProps {
     onHoja: (abierta: boolean) => void
     /** Hay un selector de producto encima: la hoja no debe reaccionar a Escape. */
     bloqueado: boolean
+}
+
+// ─────────────────────────────────────────────
+// Pasos del pedido en pantalla grande
+// ─────────────────────────────────────────────
+export type PasoGrande = 'productos' | 'entrega' | 'cliente' | 'pago'
+
+export interface PasoInfo { id: PasoGrande; titulo: string }
+
+/** Pasos que tiene ESTE pedido: los que no tienen nada para decidir no aparecen. */
+export function pasosDelPedido(datos: PosPedidoDatos, conBeeper: boolean): PasoInfo[] {
+    const esMesa = datos.tipo === 'mesa'
+    const elegirTipo = !esMesa && datos.tiposHabilitados.length > 1
+    const conEntrega = elegirTipo || datos.tipo === 'delivery' || (conBeeper && datos.tipo === 'takeaway')
+    const conCliente = datos.campos.nombre || datos.campos.telefono
+    const conPago = datos.metodos.length > 1 || datos.mostrarNotas
+    return [
+        { id: 'productos', titulo: 'Productos' },
+        ...(conEntrega ? [{ id: 'entrega' as const, titulo: 'Entrega' }] : []),
+        ...(conCliente ? [{ id: 'cliente' as const, titulo: 'Cliente' }] : []),
+        ...(conPago ? [{ id: 'pago' as const, titulo: 'Pago' }] : []),
+    ]
 }

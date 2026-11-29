@@ -1,5 +1,8 @@
 import { useState } from 'react'
-import { CalendarClock, Store } from 'lucide-react'
+import { ArrowLeft, CalendarClock, Store } from 'lucide-react'
+import { Link } from 'react-router'
+import Dashboard from '@/pages/Dashboard'
+import { usePosConfig } from '@/lib/posConfig'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -15,10 +18,21 @@ import { useSucursales } from '@/pages/ajustes/hooks/useSucursales'
 import { useModuloActivo } from '@/store/modulosStore'
 
 /**
+ * Tab Punto de venta. Si esta compu arma los pedidos acá (`posEnPaginaAparte`), es el POS fijo con los
+ * pedidos al costado y Pedidos no muestra el POS; si no, el POS vive en Pedidos y acá quedan los ajustes.
+ */
+export function PuntoDeVentaPos() {
+  const posActivo = useModuloActivo('pos')
+  const { posEnPaginaAparte } = usePosConfig()
+  return posActivo && posEnPaginaAparte ? <Dashboard vistaPos /> : <PuntoDeVenta />
+}
+
+/**
  * Configuración del punto de venta: la del dispositivo y los eventos que
  * atienden con el mismo POS. La operación diaria sigue en Inicio.
  */
 export default function PuntoDeVenta() {
+  const { posEnPaginaAparte } = usePosConfig()
   const [eventosOpen, setEventosOpen] = useState(false)
   const { sucursales, recargar } = useSucursales()
   const cierreTurnoActivo = useModuloActivo('cierre_turno_manual')
@@ -33,6 +47,9 @@ export default function PuntoDeVenta() {
       ancho="max-w-3xl"
     >
       <div className="space-y-10">
+        {posEnPaginaAparte && <Link to="/dashboard/punto-de-venta" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground">
+          <ArrowLeft className="size-4" /> Volver al punto de venta
+        </Link>}
         <section className="space-y-4">
           <header className="space-y-1">
             <h2 className="text-lg font-medium text-foreground">Configuración de este dispositivo</h2>

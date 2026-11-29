@@ -60,7 +60,7 @@ const REDIRECTS_SECCION: Record<string, string> = {
   // Modulos dejó de ser una sección de Ajustes y pasó al menú principal.
   modulos: '/dashboard/modulos',
   // Las herramientas de operación tienen su propia pantalla en el navbar.
-  ventas: '/dashboard/punto-de-venta',
+  ventas: '/dashboard/punto-de-venta/ajustes',
   impresion: '/dashboard/impresion',
   facturacion: '/dashboard/facturacion',
 }

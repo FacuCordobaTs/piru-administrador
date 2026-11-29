@@ -504,6 +504,8 @@ export interface CampanaCrecimiento {
   puntosMontoMinimo?: number | string;
   puntosLimiteOtorgamientos?: number | null;
   puntosLimitePorCliente?: number;
+  /** Cupón vinculado al link (descuento o envío gratis sobre todo el pedido). */
+  cuponLink?: CuponLink & { codigo?: string; limiteUsos?: number | null; usosActuales?: number } | null;
   limiteUsos: number | null;
   usosActuales: number;
   fechaInicio: string | null;
@@ -668,8 +670,14 @@ export interface CrearCampanaCrecimiento {
   puntosLimiteOtorgamientos?: number | null;
   puntosLimitePorCliente?: number;
   limiteUsos?: number | null;
+  cuponLink?: CuponLink | null;
   fechaInicio?: string | null;
   fechaFin?: string | null;
+}
+export interface CuponLink {
+  tipo: "porcentaje" | "monto_fijo" | "envio_gratis";
+  valor: number;
+  montoMinimo?: number;
 }
 export type ActualizarCampanaCrecimiento = Partial<
   Omit<CrearCampanaCrecimiento, "slug">

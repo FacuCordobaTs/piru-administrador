@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
-import { formatoPesos, type PasoPedidoPos, type PosItemVista, type PosPedidoAcciones, type PosPedidoDatos } from './posMovilLib'
+import { BEEPERS, formatoPesos, type PasoPedidoPos, type PosItemVista, type PosPedidoAcciones, type PosPedidoDatos } from './posMovilLib'
 
 // En un celular apaisado sobra ancho y falta alto: el panel se compacta para dejar lugar a los ítems.
 const BAJO = '[@media(max-height:480px)]'
@@ -313,6 +313,32 @@ export function PosPedidoPanel({ variante, items, datos, acciones, onCerrar }: P
                         })}
                     </div>
                 ))}
+
+                {verDatos && datos.tipo === 'takeaway' && !datos.modoEdicion && acciones.onBeeper && (
+                    <Seccion titulo="Beeper" icono={ShoppingBag}>
+                        <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-8">
+                            <button
+                                type="button"
+                                aria-pressed={!datos.beeper}
+                                onClick={() => acciones.onBeeper?.(null)}
+                                className={cn('col-span-2 h-10 touch-manipulation rounded-xl border text-xs font-bold transition-colors', !datos.beeper ? 'border-[#FF7A00] bg-[#FF7A00]/10 text-foreground' : 'border-border text-muted-foreground hover:bg-muted/60')}
+                            >
+                                Sin beeper
+                            </button>
+                            {BEEPERS.map((b) => (
+                                <button
+                                    key={b}
+                                    type="button"
+                                    aria-pressed={datos.beeper === b}
+                                    onClick={() => acciones.onBeeper?.(datos.beeper === b ? null : b)}
+                                    className={cn('h-10 touch-manipulation rounded-xl border text-sm font-bold tabular-nums transition-colors', datos.beeper === b ? 'border-[#FF7A00] bg-[#FF7A00] text-white' : 'border-border text-foreground hover:bg-muted/60')}
+                                >
+                                    {b}
+                                </button>
+                            ))}
+                        </div>
+                    </Seccion>
+                )}
 
                 {verDatos && entrega && (
                     <Seccion titulo="Entrega" icono={MapPin}>

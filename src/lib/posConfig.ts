@@ -8,6 +8,8 @@ export interface PosConfig {
     metodosPago: Record<PosMetodoPago, boolean>
     camposCliente: { nombre: boolean; telefono: boolean; direccion: boolean }
     notas: boolean
+    /** En esta compu se vende desde la pantalla Punto de venta: Pedidos no muestra "Nuevo pedido". */
+    posEnPaginaAparte: boolean
     catalogoEnColumna: boolean
     mostrarColumnaPedidos: boolean
     soloProductosEvento: boolean
@@ -50,6 +52,7 @@ export const DEFAULT_POS_CONFIG: PosConfig = {
     metodosPago: { cash: true, tarjeta: true, manual_transfer: true, mercadopago: true },
     camposCliente: { nombre: true, telefono: true, direccion: true },
     notas: true,
+    posEnPaginaAparte: false,
     catalogoEnColumna: false,
     mostrarColumnaPedidos: true,
     soloProductosEvento: false,
@@ -80,6 +83,7 @@ const mergeConfig = (raw: unknown): PosConfig => {
             direccion: parsed.camposCliente?.direccion !== false,
         },
         notas: parsed.notas !== false,
+        posEnPaginaAparte: parsed.posEnPaginaAparte === true,
         catalogoEnColumna: parsed.mostrarColumnaPedidos === false || parsed.catalogoEnColumna === true,
         mostrarColumnaPedidos: parsed.mostrarColumnaPedidos !== false,
         soloProductosEvento: parsed.soloProductosEvento === true,

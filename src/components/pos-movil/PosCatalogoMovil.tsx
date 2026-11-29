@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { Loader2, Search, X } from 'lucide-react'
+import { CupSoda, Loader2, Search, UtensilsCrossed, X } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import {
@@ -38,12 +38,12 @@ function Chip({ activo, marcado, onClick, children }: { activo: boolean; marcado
             className={cn(
                 'flex h-9 shrink-0 touch-manipulation items-center gap-1.5 rounded-full border px-4 text-[13px] font-semibold transition-colors active:scale-[0.97]',
                 activo
-                    ? 'border-[#FF7A00] bg-[#FF7A00] text-white shadow-sm'
+                    ? 'border-foreground bg-foreground text-background'
                     : 'border-border bg-card text-foreground/80 hover:bg-muted',
             )}
         >
             {children}
-            {marcado && <span aria-hidden className={cn('h-1.5 w-1.5 rounded-full', activo ? 'bg-white' : 'bg-[#FF7A00]')} />}
+            {marcado && <span aria-hidden className={cn('h-1.5 w-1.5 rounded-full', activo ? 'bg-background' : 'bg-muted-foreground')} />}
         </button>
     )
 }
@@ -58,55 +58,68 @@ function TarjetaProducto({ producto, cantidad, conFotos, resaltado, indice, onSe
 }) {
     const [fotoRota, setFotoRota] = useState(false)
     const precio = parseFloat(producto.precio) || 0
-    const opciones = producto.variantes?.length ?? 0
+    const conOpciones = productoTieneOpciones(producto)
+    const extras = (producto.agregados?.length ?? 0) > 0
+    // Precio "desde" cuando las variantes cambian el precio: así el cajero no lee un precio que no es.
+    const preciosVariantes = (producto.variantes ?? []).map((variante) => parseFloat(variante.precio) || 0).filter((valor) => valor > 0)
+    const desde = preciosVariantes.length > 1 && Math.min(...preciosVariantes) !== Math.max(...preciosVariantes)
+    const precioMostrado = preciosVariantes.length > 0 ? Math.min(...preciosVariantes) : precio
+    const foto = conFotos && producto.imagenUrl && !fotoRota
+    const Icono = producto.categoriaEsBebida ? CupSoda : UtensilsCrossed
     return (
         <button
             type="button"
             tabIndex={-1}
             data-flat-index={indice}
-            aria-label={`${producto.nombre}, ${formatoPesos(precio)}${cantidad > 0 ? `, ${cantidad} en el pedido` : ''}`}
+            aria-label={`${producto.nombre}, ${formatoPesos(precioMostrado)}${cantidad > 0 ? `, ${cantidad} en el pedido` : ''}`}
             onClick={(event) => onSeleccionar(producto, event.currentTarget.getBoundingClientRect())}
             className={cn(
-                'relative flex min-h-[88px] w-full touch-manipulation select-none flex-col overflow-hidden rounded-2xl border bg-card text-left shadow-sm transition-all',
-                'active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF7A00]',
-                cantidad > 0 ? 'border-[#FF7A00]/70 bg-[#FF7A00]/[0.04]' : 'border-border/70',
-                resaltado && 'ring-2 ring-[#FF7A00]',
+                'group relative flex w-full touch-manipulation select-none flex-col overflow-hidden rounded-2xl border bg-card text-left shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-all',
+                'hover:-translate-y-px hover:shadow-md active:translate-y-0 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF7A00]/60',
+                cantidad > 0 ? 'border-[#FF7A00]/70 ring-1 ring-[#FF7A00]/40' : 'border-border hover:border-foreground/20',
+                resaltado && 'ring-2 ring-[#FF7A00]/60',
             )}
         >
-            {conFotos && (
-                <div className="flex aspect-[2/1] w-full shrink-0 items-center justify-center overflow-hidden bg-[#FF7A00]/10 min-[520px]:aspect-[16/10]">
-                    {producto.imagenUrl && !fotoRota ? (
-                        <img
-                            src={producto.imagenUrl}
-                            alt=""
-                            loading="lazy"
-                            decoding="async"
-                            draggable={false}
-                            onError={() => setFotoRota(true)}
-                            className="h-full w-full object-cover"
-                        />
-                    ) : (
-                        <span aria-hidden className="select-none text-3xl font-black text-[#FF7A00]/35">
-                            {producto.nombre.trim().charAt(0).toUpperCase()}
+            {foto && (
+                <div className="aspect-[16/10] w-full shrink-0 overflow-hidden bg-muted">
+                    <img
+                        src={producto.imagenUrl!}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        draggable={false}
+                        onError={() => setFotoRota(true)}
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                    />
+                </div>
+            )}
+            <div className={cn('flex flex-1 flex-col gap-3 p-3.5', !foto && 'min-h-[132px]')}>
+                <div className="flex items-start gap-2.5">
+                    {!foto && (
+                        <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground transition-colors group-hover:bg-[#FF7A00]/10 group-hover:text-[#FF7A00]">
+                            <Icono className="h-[18px] w-[18px]" />
+                        </span>
+                    )}
+                    <span className={cn('line-clamp-3 min-w-0 flex-1 text-[15px] font-semibold leading-snug text-foreground', cantidad > 0 && 'pr-7')}>
+                        {producto.nombre}
+                    </span>
+                </div>
+                <div className="mt-auto flex flex-wrap items-end justify-between gap-x-2 gap-y-1.5">
+                    <span className="text-[17px] font-bold leading-none tabular-nums text-foreground">
+                        {desde && <span className="mr-1 text-xs font-medium text-muted-foreground">desde</span>}
+                        {formatoPesos(precioMostrado)}
+                    </span>
+                    {(conOpciones || extras) && (
+                        <span className="rounded-full border border-border px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                            {conOpciones ? `${(producto.variantes?.length ?? 0) || ''} opciones`.trim() : 'Con extras'}
                         </span>
                     )}
                 </div>
-            )}
-            <div className="flex flex-1 flex-col justify-between gap-1.5 p-2.5">
-                <span className={cn('line-clamp-2 text-[13.5px] font-semibold leading-snug text-foreground', cantidad > 0 && !conFotos && 'pr-6')}>
-                    {producto.nombre}
-                </span>
-                <span className="flex items-baseline justify-between gap-2">
-                    <span className="text-sm font-bold tabular-nums text-[#FF7A00]">{formatoPesos(precio)}</span>
-                    {productoTieneOpciones(producto) && opciones > 0 && (
-                        <span className="text-[10px] font-medium text-muted-foreground">{opciones} opciones</span>
-                    )}
-                </span>
             </div>
             {cantidad > 0 && (
                 <span
                     aria-hidden
-                    className="absolute right-2 top-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-[#FF7A00] px-1.5 text-xs font-black tabular-nums text-white shadow-md ring-2 ring-card"
+                    className="absolute right-2.5 top-2.5 flex h-7 min-w-7 items-center justify-center rounded-full bg-[#FF7A00] px-2 text-sm font-black tabular-nums text-white shadow-md ring-2 ring-card"
                 >
                     {cantidad}
                 </span>
@@ -214,7 +227,7 @@ export function PosCatalogoMovil({
                 autoComplete="off"
                 autoCorrect="off"
                 spellCheck={false}
-                className="h-11 rounded-2xl border-border/70 bg-card pl-10 pr-10 text-base shadow-sm focus-visible:border-[#FF7A00] focus-visible:ring-[#FF7A00]/30 dark:bg-card"
+                className="h-11 rounded-2xl border-border/70 bg-card pl-10 pr-10 text-base shadow-sm focus-visible:border-foreground/30 focus-visible:ring-foreground/10 dark:bg-card"
             />
             {consulta !== '' && (
                 <button
@@ -288,7 +301,7 @@ export function PosCatalogoMovil({
                                 <span className="font-semibold normal-case tracking-normal text-muted-foreground/60">{lista.length}</span>
                             </h3>
                         )}
-                        <div className="grid grid-cols-[repeat(auto-fill,minmax(148px,1fr))] gap-2.5">
+                        <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-3">
                             {lista.map((producto) => {
                                 const posicion = indicePorId.get(producto.id) ?? 0
                                 return (

@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { Check, Plus, X } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Check, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { formatoPesos, type OpcionBebida, type ProductoPos, type SeleccionProductoPos, type VariantePos } from './posMovilLib'
+import { formatoPesos, type OpcionBebida, type ProductoPos, type SeleccionProductoPos } from './posMovilLib'
 
 interface PosSelectorProductoProps {
     producto: ProductoPos
@@ -12,116 +11,119 @@ interface PosSelectorProductoProps {
     onAgregar: (seleccion: SeleccionProductoPos) => void
 }
 
-const aNumero = (precio: string) => parseFloat(precio) || 0
+const aNumero = (precio: string | undefined) => parseFloat(precio ?? '') || 0
 
-const FILA = 'flex min-h-[52px] w-full touch-manipulation items-center justify-between gap-3 rounded-xl border px-3.5 py-2 text-left text-[15px] leading-snug transition-all active:scale-[0.98]'
-
-function Columna({ titulo, nota, fija = false, children }: { titulo: string; nota?: string; fija?: boolean; children: ReactNode }) {
+/** Un grupo del producto: título, si es obligatorio u opcional, y sus opciones en grilla. */
+function Grupo({ numero, titulo, detalle, obligatorio, children }: { numero: number; titulo: string; detalle?: string; obligatorio?: boolean; children: ReactNode }) {
     return (
-        // La columna que agrega queda fija arriba mientras se recorre una lista larga de extras o bebidas.
-        <section aria-label={titulo} className={cn('min-w-0', fija && 'sticky top-0')}>
-            <h3 className="mb-2 flex min-w-0 items-baseline gap-1.5 text-xs font-bold uppercase tracking-widest text-muted-foreground">
-                <span className="shrink-0">{titulo}</span>
-                {nota && <span className="truncate text-[11px] font-semibold normal-case tracking-normal text-muted-foreground/70">{nota}</span>}
-            </h3>
-            <div className="space-y-1.5">{children}</div>
+        <section aria-label={titulo} className="space-y-3">
+            <header className="flex items-center gap-3">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-foreground text-xs font-black text-background">{numero}</span>
+                <h3 className="text-base font-bold text-foreground">{titulo}</h3>
+                <span className={cn(
+                    'rounded-full px-2 py-0.5 text-[11px] font-semibold',
+                    obligatorio ? 'bg-[#FF7A00]/10 text-[#C45F00] dark:text-orange-300' : 'bg-muted text-muted-foreground',
+                )}>
+                    {obligatorio ? 'Obligatorio' : 'Opcional'}
+                </span>
+                {detalle && <span className="ml-auto text-xs text-muted-foreground">{detalle}</span>}
+            </header>
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-2">{children}</div>
         </section>
     )
 }
 
-/** Marca de selección: cuadrada para lo que se suma (extras), redonda para lo que se elige uno (bebida). */
-function Marca({ activa, redonda = false, color }: { activa: boolean; redonda?: boolean; color: 'verde' | 'naranja' }) {
+/** Opción de un grupo: redonda si se elige una sola, cuadrada si se pueden marcar varias. */
+function Eleccion({ activa, multiple, onClick, nombre, detalle, precio }: {
+    activa: boolean
+    multiple?: boolean
+    onClick: () => void
+    nombre: string
+    detalle?: string
+    precio: string
+}) {
     return (
-        <span
-            aria-hidden
+        <button
+            type="button"
+            aria-pressed={activa}
+            onClick={onClick}
             className={cn(
-                'flex h-5 w-5 shrink-0 items-center justify-center border transition-colors',
-                redonda ? 'rounded-full' : 'rounded-md',
-                !activa && 'border-muted-foreground/40',
-                activa && color === 'verde' && 'border-emerald-500 bg-emerald-500 text-white',
-                activa && color === 'naranja' && 'border-[#FF7A00] bg-[#FF7A00] text-white',
+                'flex min-h-[64px] touch-manipulation items-center gap-3 rounded-xl border bg-card px-3.5 py-2.5 text-left transition-colors active:scale-[0.98]',
+                activa ? 'border-[#FF7A00] bg-[#FF7A00]/[0.06] ring-1 ring-[#FF7A00] dark:bg-[#FF7A00]/10' : 'border-border hover:border-foreground/25',
             )}
         >
-            {activa && <Check className="h-3.5 w-3.5" />}
-        </span>
+            <span
+                aria-hidden
+                className={cn(
+                    'flex h-5 w-5 shrink-0 items-center justify-center border transition-colors',
+                    multiple ? 'rounded-md' : 'rounded-full',
+                    activa ? 'border-[#FF7A00] bg-[#FF7A00] text-white' : 'border-muted-foreground/40',
+                )}
+            >
+                {activa && <Check className="h-3 w-3" strokeWidth={3} />}
+            </span>
+            <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-semibold leading-snug text-foreground">{nombre}</span>
+                {(detalle || precio) && (
+                    <span className="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-[13px]">
+                        {detalle && <span className="text-muted-foreground">{detalle}</span>}
+                        {precio && <span className={cn('font-bold tabular-nums', precio.startsWith('+') ? 'text-[#C45F00] dark:text-orange-300' : 'text-muted-foreground')}>{precio}</span>}
+                    </span>
+                )}
+            </span>
+        </button>
     )
 }
 
 /**
- * Alta de un producto con variantes en tablet: junto a la variante se ofrecen sus extras y una bebida.
- * Sin botón de confirmar: los extras y la bebida se marcan antes y tocar la variante agrega todo junto
- * (el producto con sus extras y la bebida como otra fila). Por eso la variante va en la última columna:
- * de izquierda a derecha se lee lo opcional y se termina en lo que agrega. Si el producto lleva además
- * segunda variante hay dos elecciones obligatorias y, como en el selector común, cierra "Agregar".
+ * Alta de un producto con opciones en pantalla grande. Los grupos van en orden —tamaño/variante,
+ * segunda variante, extras, ingredientes, bebida—, cada uno con su recargo a la vista, y abajo el
+ * precio total en vivo con "Agregar". La bebida entra como una fila propia en la comanda.
  */
 export function PosSelectorProducto({ producto, bebidas, onCerrar, onAgregar }: PosSelectorProductoProps) {
     const dialogo = useRef<HTMLDivElement>(null)
     const variantes = producto.variantes ?? []
     const secundarias = producto.variantesSecundarias ?? []
     const extras = producto.agregados ?? []
+    const ingredientes = producto.ingredientes ?? []
     // Una bebida no se acompaña con otra bebida.
     const opcionesBebida = producto.categoriaEsBebida ? [] : bebidas
-    const agregaAlTocar = variantes.length > 0 && secundarias.length === 0
-    // Con un toque la variante se agrega sola: no se resalta ninguna de entrada (sólo el teclado la marca).
-    const [varianteId, setVarianteId] = useState<number | null>(agregaAlTocar ? null : (variantes[0]?.id ?? null))
+    const [varianteId, setVarianteId] = useState<number | null>(variantes[0]?.id ?? null)
     const [secundariaId, setSecundariaId] = useState<number | null>(secundarias[0]?.id ?? null)
     const [extrasIds, setExtrasIds] = useState<number[]>([])
+    const [sinIds, setSinIds] = useState<number[]>([])
     const [bebidaClave, setBebidaClave] = useState<string | null>(null)
 
     useEffect(() => { dialogo.current?.focus({ preventScroll: true }) }, [])
 
+    const variante = variantes.find((opcion) => opcion.id === varianteId)
+    const secundaria = secundarias.find((opcion) => opcion.id === secundariaId)
     const agregados = extras.filter((extra) => extrasIds.includes(extra.id))
     const bebida = opcionesBebida.find((opcion) => opcion.clave === bebidaClave)
-    const conOpcionales = extras.length > 0 || opcionesBebida.length > 0
-    const columnas = [extras.length > 0, opcionesBebida.length > 0, variantes.length > 0, secundarias.length > 0].filter(Boolean).length
-    const acompanamientos = [
-        ...agregados.map((extra) => extra.nombre),
-        ...(bebida ? [[bebida.producto.nombre, bebida.detalle].filter(Boolean).join(' ')] : []),
-    ]
-    const adicional = agregados.reduce((suma, extra) => suma + aNumero(extra.precio), 0) + (bebida?.precio ?? 0)
-    const ayuda = !agregaAlTocar
-        ? 'Elegí las opciones y tocá Agregar.'
-        : extras.length > 0 && opcionesBebida.length > 0
-            ? 'Marcá extras o bebida si hacen falta y tocá la variante: se agrega todo junto.'
-            : extras.length > 0
-                ? 'Marcá los extras que lleve y tocá la variante: se agrega todo junto.'
-                : 'Marcá una bebida si la pide y tocá la variante: se agrega todo junto.'
+    const base = variantes.length ? Math.min(...variantes.map((opcion) => aNumero(opcion.precio))) : aNumero(producto.precio)
+    const total = (variante ? aNumero(variante.precio) : aNumero(producto.precio))
+        + aNumero(secundaria?.precio)
+        + agregados.reduce((suma, extra) => suma + aNumero(extra.precio), 0)
+        + (bebida?.precio ?? 0)
+    const resumen = [
+        variante?.nombre,
+        secundaria?.nombre,
+        ...agregados.map((extra) => `+ ${extra.nombre}`),
+        ...ingredientes.filter((ingrediente) => sinIds.includes(ingrediente.id)).map((ingrediente) => `sin ${ingrediente.nombre.toLowerCase()}`),
+        bebida ? [bebida.producto.nombre, bebida.detalle].filter(Boolean).join(' ') : null,
+    ].filter(Boolean).join(' · ')
 
-    const agregar = (variante: VariantePos | undefined) => onAgregar({
-        variante,
-        varianteSecundaria: secundarias.find((opcion) => opcion.id === secundariaId),
-        agregados,
-        bebida,
-    })
+    const agregar = () => onAgregar({ variante, varianteSecundaria: secundaria, agregados, bebida, ingredientesExcluidos: sinIds })
+    const alternar = (lista: number[], id: number) => lista.includes(id) ? lista.filter((actual) => actual !== id) : [...lista, id]
 
-    const alternarExtra = (id: number) =>
-        setExtrasIds((actuales) => actuales.includes(id) ? actuales.filter((actual) => actual !== id) : [...actuales, id])
-
-    // Tablet con teclado: las flechas recorren las variantes, Enter agrega y Escape cierra. Un control
-    // con foco conserva sus propias teclas (Enter sobre un extra lo marca, no agrega).
     const alTeclear = (event: KeyboardEvent<HTMLDivElement>) => {
-        if (event.key === 'Escape') {
-            event.preventDefault()
-            onCerrar()
-            return
-        }
-        if ((event.target as HTMLElement).closest('button')) return
-        if (variantes.length > 0 && ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
-            event.preventDefault()
-            const paso = event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : -1
-            const actual = variantes.findIndex((variante) => variante.id === varianteId)
-            const siguiente = actual < 0 ? (paso > 0 ? 0 : variantes.length - 1) : (actual + paso + variantes.length) % variantes.length
-            setVarianteId(variantes[siguiente].id)
-            return
-        }
-        if (event.key === 'Enter') {
-            event.preventDefault()
-            agregar(variantes.find((variante) => variante.id === varianteId) ?? variantes[0])
-        }
+        if (event.key === 'Escape') { event.preventDefault(); onCerrar() }
+        if (event.key === 'Enter' && !(event.target as HTMLElement).closest('button')) { event.preventDefault(); agregar() }
     }
 
+    let numero = 0
     return (
-        <div className="fixed inset-0 z-[1002] flex animate-in items-center justify-center bg-black/45 p-4 duration-150 fade-in" onClick={onCerrar}>
+        <div className="fixed inset-0 z-[1002] flex animate-in items-center justify-center bg-black/55 p-4 backdrop-blur-[2px] duration-150 fade-in" onClick={onCerrar}>
             <div
                 ref={dialogo}
                 role="dialog"
@@ -130,168 +132,120 @@ export function PosSelectorProducto({ producto, bebidas, onCerrar, onAgregar }: 
                 tabIndex={-1}
                 onKeyDown={alTeclear}
                 onClick={(event) => event.stopPropagation()}
-                className={cn(
-                    'flex max-h-[min(680px,calc(100dvh-32px))] w-full animate-in flex-col overflow-hidden rounded-3xl border bg-card shadow-2xl outline-none duration-200 fade-in zoom-in-95',
-                    columnas >= 3 ? 'max-w-[min(1040px,100%)]' : columnas === 2 ? 'max-w-2xl' : 'max-w-md',
-                )}
+                className="flex max-h-[min(820px,calc(100dvh-32px))] w-full max-w-3xl animate-in flex-col overflow-hidden rounded-3xl border border-border bg-background shadow-2xl outline-none duration-200 fade-in zoom-in-95"
             >
-                <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-5 py-2.5">
-                    <span className="min-w-0 truncate text-base font-bold">{producto.nombre}</span>
+                <div className="flex shrink-0 items-start justify-between gap-4 border-b border-border px-6 py-5">
+                    <div className="min-w-0">
+                        <h2 className="text-2xl font-black tracking-tight text-foreground">{producto.nombre}</h2>
+                        <p className="mt-0.5 text-sm text-muted-foreground">
+                            {variantes.length > 1 ? `Desde ${formatoPesos(base)}` : formatoPesos(base)}
+                            {producto.descripcion ? ` · ${producto.descripcion}` : ''}
+                        </p>
+                    </div>
                     <button
                         type="button"
                         aria-label="Cerrar"
                         onClick={onCerrar}
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground transition-colors hover:text-foreground"
                     >
-                        <X className="h-4 w-4" />
+                        <X className="h-5 w-5" />
                     </button>
                 </div>
 
-                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
-                    <div className="grid items-start gap-4" style={{ gridTemplateColumns: `repeat(${columnas}, minmax(0, 1fr))` }}>
-                        {extras.length > 0 && (
-                            <Columna titulo="Extras" nota="opcional">
-                                {extras.map((extra) => {
-                                    const marcado = extrasIds.includes(extra.id)
-                                    return (
-                                        <button
-                                            key={extra.id}
-                                            type="button"
-                                            aria-pressed={marcado}
-                                            onClick={() => alternarExtra(extra.id)}
-                                            className={cn(FILA, marcado
-                                                ? 'border-emerald-500 bg-emerald-500/10 font-semibold text-emerald-700 dark:text-emerald-400'
-                                                : 'border-border hover:bg-accent')}
-                                        >
-                                            <span className="flex min-w-0 items-center gap-2.5">
-                                                <Marca activa={marcado} color="verde" />
-                                                <span className="line-clamp-2">{extra.nombre}</span>
-                                            </span>
-                                            <span className="shrink-0 font-bold tabular-nums">+{formatoPesos(aNumero(extra.precio))}</span>
-                                        </button>
-                                    )
-                                })}
-                            </Columna>
-                        )}
+                <div className="min-h-0 flex-1 space-y-7 overflow-y-auto overscroll-contain px-6 py-6">
+                    {variantes.length > 0 && (
+                        <Grupo numero={++numero} titulo="Elegí la opción" obligatorio>
+                            {variantes.map((opcion) => {
+                                const diferencia = aNumero(opcion.precio) - base
+                                return (
+                                    <Eleccion
+                                        key={opcion.id}
+                                        activa={opcion.id === varianteId}
+                                        onClick={() => setVarianteId(opcion.id)}
+                                        nombre={opcion.nombre}
+                                        precio={diferencia > 0 ? `+${formatoPesos(diferencia)}` : formatoPesos(aNumero(opcion.precio))}
+                                    />
+                                )
+                            })}
+                        </Grupo>
+                    )}
 
-                        {opcionesBebida.length > 0 && (
-                            <Columna titulo="Bebida" nota="opcional">
-                                {opcionesBebida.map((opcion) => {
-                                    const elegida = opcion.clave === bebidaClave
-                                    return (
-                                        <button
-                                            key={opcion.clave}
-                                            type="button"
-                                            aria-pressed={elegida}
-                                            onClick={() => setBebidaClave(elegida ? null : opcion.clave)}
-                                            className={cn(FILA, elegida
-                                                ? 'border-[#FF7A00] bg-[#FF7A00]/10 font-semibold text-foreground'
-                                                : 'border-border hover:bg-accent')}
-                                        >
-                                            <span className="flex min-w-0 items-center gap-2.5">
-                                                <Marca activa={elegida} redonda color="naranja" />
-                                                <span className="min-w-0">
-                                                    <span className="line-clamp-2">{opcion.producto.nombre}</span>
-                                                    {opcion.detalle && <span className="block truncate text-xs font-medium text-muted-foreground">{opcion.detalle}</span>}
-                                                </span>
-                                            </span>
-                                            <span className="shrink-0 font-bold tabular-nums">{formatoPesos(opcion.precio)}</span>
-                                        </button>
-                                    )
-                                })}
-                            </Columna>
-                        )}
+                    {secundarias.length > 0 && (
+                        <Grupo numero={++numero} titulo="Elegí también" obligatorio>
+                            {secundarias.map((opcion) => {
+                                const recargo = aNumero(opcion.precio)
+                                return (
+                                    <Eleccion
+                                        key={opcion.id}
+                                        activa={opcion.id === secundariaId}
+                                        onClick={() => setSecundariaId(opcion.id)}
+                                        nombre={opcion.nombre}
+                                        precio={recargo > 0 ? `+${formatoPesos(recargo)}` : 'Incluido'}
+                                    />
+                                )
+                            })}
+                        </Grupo>
+                    )}
 
-                        {variantes.length > 0 && (
-                            <Columna titulo="Variante" nota={agregaAlTocar && conOpcionales ? 'tocá para agregar' : undefined} fija>
-                                {variantes.map((variante) => {
-                                    const marcada = variante.id === varianteId
-                                    return agregaAlTocar ? (
-                                        <button
-                                            key={variante.id}
-                                            type="button"
-                                            onClick={() => agregar(variante)}
-                                            className={cn(FILA, 'font-semibold text-foreground', marcada
-                                                ? 'border-[#FF7A00] bg-[#FF7A00]/15 ring-2 ring-[#FF7A00]/40'
-                                                : 'border-[#FF7A00]/40 bg-[#FF7A00]/[0.07] hover:bg-[#FF7A00]/15')}
-                                        >
-                                            <span className="line-clamp-2 min-w-0">{variante.nombre}</span>
-                                            <span className="flex shrink-0 items-center gap-2.5">
-                                                <span className="font-bold tabular-nums">{formatoPesos(aNumero(variante.precio))}</span>
-                                                <span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-full bg-[#FF7A00] text-white shadow-sm">
-                                                    <Plus className="h-4 w-4" />
-                                                </span>
-                                            </span>
-                                        </button>
-                                    ) : (
-                                        <button
-                                            key={variante.id}
-                                            type="button"
-                                            aria-pressed={marcada}
-                                            onClick={() => setVarianteId(variante.id)}
-                                            className={cn(FILA, marcada
-                                                ? 'border-[#FF7A00] bg-[#FF7A00]/10 font-semibold text-[#FF7A00]'
-                                                : 'border-border hover:bg-accent')}
-                                        >
-                                            <span className="line-clamp-2 min-w-0">{variante.nombre}</span>
-                                            <span className="shrink-0 font-bold tabular-nums">{formatoPesos(aNumero(variante.precio))}</span>
-                                        </button>
-                                    )
-                                })}
-                            </Columna>
-                        )}
+                    {extras.length > 0 && (
+                        <Grupo numero={++numero} titulo="Extras" detalle="Podés marcar varios">
+                            {extras.map((extra) => (
+                                <Eleccion
+                                    key={extra.id}
+                                    multiple
+                                    activa={extrasIds.includes(extra.id)}
+                                    onClick={() => setExtrasIds((actuales) => alternar(actuales, extra.id))}
+                                    nombre={extra.nombre}
+                                    precio={aNumero(extra.precio) > 0 ? `+${formatoPesos(aNumero(extra.precio))}` : 'Sin cargo'}
+                                />
+                            ))}
+                        </Grupo>
+                    )}
 
-                        {secundarias.length > 0 && (
-                            <Columna titulo="Segunda variante" fija>
-                                {secundarias.map((opcion) => {
-                                    const marcada = opcion.id === secundariaId
-                                    const recargo = aNumero(opcion.precio)
-                                    return (
-                                        <button
-                                            key={opcion.id}
-                                            type="button"
-                                            aria-pressed={marcada}
-                                            onClick={() => setSecundariaId(opcion.id)}
-                                            className={cn(FILA, marcada
-                                                ? 'border-[#FF7A00] bg-[#FF7A00]/10 font-semibold text-[#FF7A00]'
-                                                : 'border-border hover:bg-accent')}
-                                        >
-                                            <span className="line-clamp-2 min-w-0">{opcion.nombre}</span>
-                                            <span className="shrink-0 font-bold tabular-nums">{recargo > 0 ? `+${formatoPesos(recargo)}` : 'Sin adicional'}</span>
-                                        </button>
-                                    )
-                                })}
-                            </Columna>
-                        )}
-                    </div>
+                    {ingredientes.length > 0 && (
+                        <Grupo numero={++numero} titulo="Sacar ingredientes" detalle="Marcá lo que no lleva">
+                            {ingredientes.map((ingrediente) => (
+                                <Eleccion
+                                    key={ingrediente.id}
+                                    multiple
+                                    activa={sinIds.includes(ingrediente.id)}
+                                    onClick={() => setSinIds((actuales) => alternar(actuales, ingrediente.id))}
+                                    nombre={`Sin ${ingrediente.nombre.toLowerCase()}`}
+                                    precio=""
+                                />
+                            ))}
+                        </Grupo>
+                    )}
+
+                    {opcionesBebida.length > 0 && (
+                        <Grupo numero={++numero} titulo="Bebida" detalle="Se suma como otro producto">
+                            {opcionesBebida.map((opcion) => (
+                                <Eleccion
+                                    key={opcion.clave}
+                                    activa={opcion.clave === bebidaClave}
+                                    onClick={() => setBebidaClave(opcion.clave === bebidaClave ? null : opcion.clave)}
+                                    nombre={opcion.producto.nombre}
+                                    detalle={opcion.detalle || undefined}
+                                    precio={`+${formatoPesos(opcion.precio)}`}
+                                />
+                            ))}
+                        </Grupo>
+                    )}
                 </div>
 
-                {/* Siempre presente cuando hay opcionales: que aparezca al marcar algo movería el diálogo
-                    (está centrado) justo antes de tocar la variante. */}
-                {(conOpcionales || !agregaAlTocar) && (
-                    <div className="flex min-h-16 shrink-0 items-center gap-3 border-t border-border bg-muted/30 px-5 py-2.5">
-                        <p aria-live="polite" className="min-w-0 flex-1 text-sm leading-snug">
-                            {acompanamientos.length > 0 ? (
-                                <>
-                                    <span className="text-muted-foreground">Se agrega con </span>
-                                    <span className="font-semibold text-foreground">{acompanamientos.join(', ')}</span>
-                                    <span className="ml-1.5 whitespace-nowrap font-bold tabular-nums text-[#FF7A00]">+{formatoPesos(adicional)}</span>
-                                </>
-                            ) : (
-                                <span className="text-muted-foreground">{ayuda}</span>
-                            )}
-                        </p>
-                        {!agregaAlTocar && (
-                            <Button
-                                type="button"
-                                onClick={() => agregar(variantes.find((variante) => variante.id === varianteId))}
-                                className="h-12 shrink-0 touch-manipulation rounded-xl bg-[#FF7A00] px-8 text-base font-bold text-white hover:bg-[#E66E00]"
-                            >
-                                Agregar
-                            </Button>
-                        )}
-                    </div>
-                )}
+                <div className="flex shrink-0 items-center gap-4 border-t border-border bg-muted/30 px-6 py-4">
+                    <p aria-live="polite" className="min-w-0 flex-1 text-sm leading-snug text-muted-foreground line-clamp-2">
+                        {resumen || producto.nombre}
+                    </p>
+                    <button
+                        type="button"
+                        onClick={agregar}
+                        className="flex h-14 shrink-0 touch-manipulation items-center gap-3 rounded-2xl bg-[#FF7A00] pl-6 pr-5 text-[17px] font-bold text-white shadow-lg shadow-[#FF7A00]/20 transition-all hover:bg-[#E66E00] active:scale-[0.98]"
+                    >
+                        Agregar
+                        <span className="rounded-lg bg-white/20 px-2.5 py-1 text-base tabular-nums">{formatoPesos(total)}</span>
+                    </button>
+                </div>
             </div>
         </div>
     )

@@ -5,6 +5,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { PosCatalogoMovil } from './PosCatalogoMovil'
+import { PosFlujoGrande } from './PosFlujoGrande'
 import { PosPedidoPanel } from './PosPedidoPanel'
 import { formatoPesos, guardarVerFotos, leerVerFotos, useLayoutPosMovil, type PosMovilProps } from './posMovilLib'
 
@@ -97,7 +98,7 @@ export function PosMovil({
     const [verFotos, setVerFotos] = useState(leerVerFotos)
     const hayFotos = useMemo(() => catalogo.productos.some((producto) => !!producto.imagenUrl), [catalogo.productos])
 
-    // Al pasar a dos paneles (rotar la tablet, cerrar el menú lateral) la hoja ya no tiene sentido.
+    // En pantalla grande la comanda está siempre a la vista: la hoja del celular no tiene sentido.
     useEffect(() => { if (tablet && hojaAbierta) onHoja(false) }, [tablet, hojaAbierta, onHoja])
 
     const hayEstado = !estado.online || estado.pendientes > 0
@@ -202,26 +203,35 @@ export function PosMovil({
                 </div>
             )}
 
-            <div className="flex min-h-0 flex-1">
-                <PosCatalogoMovil
-                    {...catalogo}
-                    conFotos={hayFotos && verFotos}
-                    buscadorEnBarra={!tablet}
-                    slotBuscador={slotBuscador}
+            {tablet ? (
+                <PosFlujoGrande
+                    items={items}
+                    datos={datos}
+                    acciones={acciones}
+                    catalogo={<PosCatalogoMovil
+                        {...catalogo}
+                        conFotos={hayFotos && verFotos}
+                        buscadorEnBarra={!tablet}
+                        slotBuscador={slotBuscador}
+                    />}
                 />
-                {tablet && (
-                    <aside className="w-[clamp(320px,40%,400px)] shrink-0 border-l border-border/70">
-                        <PosPedidoPanel variante="lateral" items={items} datos={datos} acciones={acciones} />
-                    </aside>
-                )}
-            </div>
-
-            {!tablet && <BarraPedido unidades={unidades} total={datos.total} onAbrir={() => onHoja(true)} />}
-
-            {!tablet && hojaAbierta && (
-                <HojaInferior etiqueta="Pedido" onCerrar={cerrarHoja} bloqueada={bloqueado}>
-                    <PosPedidoPanel variante="hoja" items={items} datos={datos} acciones={acciones} onCerrar={cerrarHoja} />
-                </HojaInferior>
+            ) : (
+                <>
+                    <div className="flex min-h-0 flex-1">
+                        <PosCatalogoMovil
+                        {...catalogo}
+                        conFotos={hayFotos && verFotos}
+                        buscadorEnBarra={!tablet}
+                        slotBuscador={slotBuscador}
+                    />
+                    </div>
+                    <BarraPedido unidades={unidades} total={datos.total} onAbrir={() => onHoja(true)} />
+                    {hojaAbierta && (
+                        <HojaInferior etiqueta="Pedido" onCerrar={cerrarHoja} bloqueada={bloqueado}>
+                            <PosPedidoPanel variante="hoja" items={items} datos={datos} acciones={acciones} onCerrar={cerrarHoja} />
+                        </HojaInferior>
+                    )}
+                </>
             )}
 
             {panelPendientes && (

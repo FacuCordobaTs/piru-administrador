@@ -339,6 +339,8 @@ const PuntoDeVenta = forwardRef<PuntoDeVentaHandle, PuntoDeVentaProps>(function 
     const [lat, setLat] = useState<number | null>(null)
     const [lng, setLng] = useState<number | null>(null)
     const [notas, setNotas] = useState('')
+    // Beeper del takeaway. Sólo frontend (prueba): viaja al pedido como prefijo de las notas.
+    const [beeper, setBeeper] = useState<string | null>(null)
     const [metodoPago, setMetodoPago] = useState<string>('cash')
     // Las altas manuales nacen cobradas. Al editar se conserva el estado de
     // pago existente: cambiar productos o datos del cliente no confirma cobros.
@@ -565,7 +567,7 @@ const PuntoDeVenta = forwardRef<PuntoDeVentaHandle, PuntoDeVentaProps>(function 
             } else {
                 prefillEnvioRef.current = false
                 setCart([]); setNombre(''); setTelefono(''); setDireccion(''); setLat(null); setLng(null)
-                setNotas(''); setMetodoPago('cash'); setDeliveryFee(''); setTipo(mesaAsignada ? 'mesa' : 'takeaway')
+                setNotas(''); setBeeper(null); setMetodoPago('cash'); setDeliveryFee(''); setTipo(mesaAsignada ? 'mesa' : 'takeaway')
             }
             hidratado = true
         } catch {
@@ -810,8 +812,14 @@ const PuntoDeVenta = forwardRef<PuntoDeVentaHandle, PuntoDeVentaProps>(function 
         bebida?: OpcionBebida,
     ) => {
         if (submitting) return
-        // Cada toque es una fila independiente: dos pedidos iguales pueden requerir
-        // cambios distintos después y no deben fusionarse silenciosamente.
+        // Un producto idéntico (misma variante, extras e ingredientes, sin nota) suma cantidad en su fila:
+        // la comanda muestra "3× Clásica" y no tres filas iguales. Las filas ya guardadas en el servidor
+        // (mesas, edición) no se tocan, para que "Imprimir nuevos" siga sabiendo qué es nuevo.
+        const firma = (fila: Pick<CartItem, 'productoId' | 'varianteId' | 'varianteSecundariaId' | 'agregados' | 'ingredientesExcluidos'>) => [
+            fila.productoId, fila.varianteId ?? '', fila.varianteSecundariaId ?? '',
+            fila.agregados.map((agregado) => agregado.id).sort((a, b) => a - b).join(','),
+            [...fila.ingredientesExcluidos].sort((a, b) => a - b).join(','),
+        ].join('|')
         const nuevaFila = (
             productoFila: Producto,
             varianteFila?: { id: number; nombre: string; precio: string },
@@ -833,7 +841,10 @@ const PuntoDeVenta = forwardRef<PuntoDeVentaHandle, PuntoDeVentaProps>(function 
         })
         const filas = [nuevaFila(producto, variante, varianteSecundaria, agregados, ingredientesExcluidos)]
         if (bebida) filas.push(nuevaFila(bebida.producto, bebida.variante, bebida.varianteSecundaria))
-        setCart((prev) => [...prev, ...filas])
+        setCart((prev) => filas.reduce((carrito, fila) => {
+            const igual = carrito.findIndex((actual) => actual.serverItemId == null && !actual.nota && firma(actual) === firma(fila))
+            return igual < 0 ? [...carrito, fila] : carrito.map((actual, i) => i === igual ? { ...actual, cantidad: actual.cantidad + 1 } : actual)
+        }, prev))
         // Al agregar al borrador se limpia el buscador: el próximo producto
         // se escribe directo, sin borrar el término anterior.
         setQuery('')
@@ -907,7 +918,7 @@ const PuntoDeVenta = forwardRef<PuntoDeVentaHandle, PuntoDeVentaProps>(function 
     const resetForm = (conservarVista = false) => {
         prefillEnvioRef.current = false
         setCart([]); setNombre(''); setTelefono(''); setDireccion(''); setLat(null); setLng(null)
-        setNotas(''); setMetodoPago('cash'); setDeliveryFee(''); setTipo(mesaAsignada ? 'mesa' : 'takeaway')
+        setNotas(''); setBeeper(null); setMetodoPago('cash'); setDeliveryFee(''); setTipo(mesaAsignada ? 'mesa' : 'takeaway')
         setQuery(''); setDireccionFaltante(false)
         if (!conservarVista) { setHojaAbierta(false); setCategoriaMovil(null); setPasoPedido('productos') }
         if (!modoEdicion) {
@@ -1056,7 +1067,7 @@ const PuntoDeVenta = forwardRef<PuntoDeVentaHandle, PuntoDeVentaProps>(function 
         const common = {
             nombreCliente: nombre.trim() || undefined,
             telefono: telefono.trim() || undefined,
-            notas: notas.trim() || undefined,
+            notas: (beeper && tipo === 'takeaway' && !mesaAsignada ? [`BEEPER ${beeper}`, notas.trim()].filter(Boolean).join(' · ') : notas.trim()) || undefined,
             anotadoManualmente: true,
             pagado: pagadoAlta,
             metodoPago,
@@ -1363,6 +1374,7 @@ const PuntoDeVenta = forwardRef<PuntoDeVentaHandle, PuntoDeVentaProps>(function 
         direccion,
         costoEnvio: deliveryFee,
         notas,
+        beeper,
         metodoPago,
         metodos: metodosHabilitados,
         campos: config.camposCliente,
@@ -1389,6 +1401,7 @@ const PuntoDeVenta = forwardRef<PuntoDeVentaHandle, PuntoDeVentaProps>(function 
         onDireccion: (texto, latitud, longitud) => { setDireccion(texto); setLat(latitud); setLng(longitud); setDireccionFaltante(false) },
         onCostoEnvio: setDeliveryFee,
         onNotas: setNotas,
+        onBeeper: setBeeper,
         onMetodoPago: setMetodoPago,
         onPaso: setPasoPedido,
         onConfirmar: () => void handleSubmit(),
@@ -1611,8 +1624,8 @@ const PuntoDeVenta = forwardRef<PuntoDeVentaHandle, PuntoDeVentaProps>(function 
                     producto={configProducto.producto}
                     bebidas={bebidasActivas}
                     onCerrar={() => setConfigProducto(null)}
-                    onAgregar={({ variante, varianteSecundaria, agregados, bebida }) => {
-                        addToCart(configProducto.producto, variante, varianteSecundaria, agregados, [], bebida)
+                    onAgregar={({ variante, varianteSecundaria, agregados, bebida, ingredientesExcluidos }) => {
+                        addToCart(configProducto.producto, variante, varianteSecundaria, agregados, ingredientesExcluidos ?? [], bebida)
                         setConfigProducto(null)
                     }}
                 />

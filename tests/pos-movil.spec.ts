@@ -137,7 +137,7 @@ test('capturas del POS en celular y tablet', async ({ browser }) => {
         // Tablet: cliente, entrega y pago están en el segundo paso.
         const siguiente = page.getByRole('button', { name: 'Siguiente', exact: true })
         if (await siguiente.count()) await siguiente.click()
-        await page.getByRole('button', { name: 'Delivery', exact: true }).click()
+        await page.getByRole('button', { name: /^Delivery/ }).first().click()
         await foto('6-delivery')
         const cerrar = page.getByRole('button', { name: 'Volver al menú' })
         if (await cerrar.count()) await cerrar.click()

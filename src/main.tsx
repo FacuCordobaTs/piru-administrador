@@ -16,7 +16,7 @@ import Pedidos from './pages/Pedidos'
 import Pedido from './pages/Pedido'
 import Productos from './pages/Productos'
 import Stock from './pages/Stock'
-import PuntoDeVenta from './pages/PuntoDeVenta'
+import PuntoDeVenta, { PuntoDeVentaPos } from './pages/PuntoDeVenta'
 import Facturacion from './pages/Facturacion'
 import Sucursales from './pages/Sucursales'
 import Impresion from './pages/Impresion'
@@ -231,6 +231,10 @@ const router = createBrowserRouter([
           },
           {
             path: "punto-de-venta",
+            element: <PuntoDeVentaPos />,
+          },
+          {
+            path: "punto-de-venta/ajustes",
             element: <PuntoDeVenta />,
           },
           {

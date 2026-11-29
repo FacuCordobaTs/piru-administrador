@@ -3,7 +3,6 @@ import {
   Armchair,
   Banknote,
   CreditCard,
-  Columns3,
   Copy,
   Download,
   HandCoins,
@@ -193,21 +192,26 @@ export function PosConfigForm({ onSaved, enPagina = false }: { onSaved: () => vo
 
   return (
     <div className={enPagina ? 'space-y-5' : 'max-h-[70vh] space-y-5 overflow-y-auto pr-1'}>
-      <FilaConfig
-        icon={Columns3}
-        label="Mostrar columna de pedidos"
-        descripcion="En pantallas grandes, ocultala para darle más espacio al catálogo de productos."
-        checked={config.mostrarColumnaPedidos}
-        onCheckedChange={(checked) => setConfig((prev) => ({ ...prev, mostrarColumnaPedidos: checked, catalogoEnColumna: checked ? prev.catalogoEnColumna : true }))}
-      />
-      <FilaConfig
-        icon={Columns3}
-        label="Catálogo en tercera columna"
-        descripcion="En pantallas grandes, muestra todos los productos junto a la comanda. Desactivado, aparecen sólo al buscar."
-        checked={config.catalogoEnColumna}
-        disabled={!config.mostrarColumnaPedidos}
-        onCheckedChange={(checked) => setConfig((prev) => ({ ...prev, catalogoEnColumna: checked }))}
-      />
+      <div className="space-y-2">
+        <p className="text-sm font-medium text-foreground">Dónde se arman los pedidos en esta compu</p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {([
+            { aparte: false, titulo: 'En Pedidos', texto: '"Nuevo pedido" abre el POS en una ventana sobre la lista de pedidos.' },
+            { aparte: true, titulo: 'En Punto de venta', texto: 'El POS queda fijo en su propia pantalla; Pedidos sólo muestra y despacha.' },
+          ]).map((opcion) => (
+            <button
+              key={opcion.titulo}
+              type="button"
+              aria-pressed={config.posEnPaginaAparte === opcion.aparte}
+              onClick={() => setConfig((prev) => ({ ...prev, posEnPaginaAparte: opcion.aparte }))}
+              className={`rounded-xl border p-3 text-left transition-colors ${config.posEnPaginaAparte === opcion.aparte ? 'border-[#FF7A00] bg-[#FF7A00]/10' : 'border-border hover:bg-muted/50'}`}
+            >
+              <p className="text-sm font-semibold text-foreground">{opcion.titulo}</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">{opcion.texto}</p>
+            </button>
+          ))}
+        </div>
+      </div>
       <FilaConfig
         icon={ShoppingBag}
         label="Sólo productos del evento"

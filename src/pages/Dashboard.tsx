@@ -1,5 +1,4 @@
-import { ClienteAutocomplete } from '@/components/ClienteAutocomplete'
-import { useState, useEffect, useCallback, useRef, Fragment, useMemo, type KeyboardEvent } from 'react'
+import { useState, useEffect, useCallback, useRef, Fragment, useMemo } from 'react'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -15,7 +14,7 @@ import { pedidoUnificadoApi, restauranteApi, sucursalesApi, repartidoresApi, mes
 import { SucursalSelector, type SucursalListRow } from '@/components/SucursalSelector'
 import { useAdminContext } from '@/context/AdminContext'
 import CierreTurno from '@/components/CierreTurno'
-import PuntoDeVenta, { type PosDraft, type PosDraftUpdate, type PosEditablePedido, type PuntoDeVentaHandle } from '@/components/PuntoDeVenta'
+import PuntoDeVenta, { type PosDraft, type PosEditablePedido, type PuntoDeVentaHandle } from '@/components/PuntoDeVenta'
 import { MesasOperativas } from '@/components/MesasOperativas'
 import type { PosAccionExtra } from '@/components/pos-movil/posMovilLib'
 import {
@@ -26,6 +25,7 @@ import {
     MessageCircle, Store, Map as MapIcon, X, UserRound, UserCheck, UserX, List, ShoppingCart,
     Copy, ExternalLink, MoreVertical, Armchair, Megaphone, WifiOff,
 } from 'lucide-react'
+import { useNavigate } from 'react-router'
 import {
     DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
@@ -44,9 +44,7 @@ import {
 } from '@/utils/printerUtils'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
-import { POS_METODOS_ORDER, POS_TIPOS_ORDER, posDraftStorageKey, unidadesBorradorGuardado, usePosConfig, getPosConfig, setPosConfig } from '@/lib/posConfig'
-import { PosConfigDialog } from '@/components/PosConfigDialog'
-import { requiereConfirmarCobro } from '@/lib/posCobro'
+import { posDraftStorageKey, unidadesBorradorGuardado, usePosConfig } from '@/lib/posConfig'
 import { SaldoAlertaBanner } from '@/components/SaldoAlertaBanner'
 import { TrialValorBanner } from '@/components/TrialValorBanner'
 import { SuscripcionVencimientoBanner } from '@/components/SuscripcionVencimientoBanner'
@@ -1039,13 +1037,6 @@ const ShareLinkPanel = ({ publicUrl }: { publicUrl: string | null }) => {
 // Se muestra en el panel derecho mientras el POS flotante está abierto: espeja
 // todo lo que se va anotando (datos del cliente + productos) sin tocarlo.
 // ─────────────────────────────────────────────
-const POS_METODO_LABEL: Record<string, string> = {
-    cash: 'Efectivo',
-    tarjeta: 'Tarjeta',
-    manual_transfer: 'Transferencia',
-    mercadopago: 'Mercado Pago',
-}
-
 const crearBorradorMesaVacio = (mesa: Pick<MesaLocal, 'id' | 'nombre'>): PosDraft => ({
     tipo: 'mesa',
     nombreCliente: '',
@@ -1064,299 +1055,15 @@ const crearBorradorMesaVacio = (mesa: Pick<MesaLocal, 'id' | 'nombre'>): PosDraf
     mesaNombre: mesa.nombre,
 })
 
-const PosComandaPreview = ({
-    draft,
-    onEditItem,
-    onRemoveItem,
-    onUpdate,
-    onSubmit,
-    onDispatchMesa,
-    onPrintNewMesa,
-    onPrintAllMesa,
-    onClear,
-    onCancelEdit,
-    onClearMesa,
-    editingPedidoId,
-    mesaAsignada,
-}: {
-    draft: PosDraft | null
-    onEditItem?: (key: string) => void
-    onRemoveItem?: (key: string) => void
-    onUpdate?: (changes: PosDraftUpdate) => void
-    onSubmit?: () => void
-    /** Guarda primero la comanda y luego despacha la mesa. */
-    onDispatchMesa?: () => void | Promise<void>
-    onPrintNewMesa?: () => void | Promise<void>
-    onPrintAllMesa?: () => void | Promise<void>
-    onClear?: () => void
-    onCancelEdit?: () => void
-    onClearMesa?: () => void
-    editingPedidoId?: number
-    /** La mesa se actualiza antes que el snapshot del POS; evita un título transitorio. */
-    mesaAsignada?: Pick<MesaLocal, 'id' | 'nombre'> | null
-}) => {
-    // Qué datos/opciones muestra la comanda según la configuración del POS.
-    const config = usePosConfig()
-    const [configurandoPos, setConfigurandoPos] = useState(false)
-    const tiposHabilitados = POS_TIPOS_ORDER.filter((tipo) => tipo !== 'mesa' && config.tipos[tipo])
-    const metodosPagoHabilitados = POS_METODOS_ORDER.filter((id) => config.metodosPago[id])
-    const nombreEditable = config.camposCliente.nombre
-    const telefonoEditable = config.camposCliente.telefono
-
-    const mesaTitulo = mesaAsignada?.nombre || (mesaAsignada?.id ? `Mesa ${mesaAsignada.id}` : null)
-
-    if (!draft) {
-        return (
-            <div className="h-full flex flex-col">
-                <div className="w-full max-w-[600px] mx-auto px-5 lg:px-6 pt-6">
-                    <h2 className="text-4xl font-black text-foreground tracking-tight leading-none">{mesaTitulo || 'Nuevo pedido'}</h2>
-                </div>
-                <div className="flex-1 flex flex-col items-center justify-center gap-3 text-center p-8">
-                    <div className="h-16 w-16 rounded-2xl bg-muted flex items-center justify-center">
-                        <ShoppingCart className="h-7 w-7 text-muted-foreground/60" />
-                    </div>
-                    <p className="text-base font-bold text-foreground">Comanda en blanco</p>
-                </div>
-            </div>
-        )
-    }
-
-    const totalItems = draft.items.reduce((s, it) => s + it.cantidad, 0)
-    return (
-        <div className="flex h-full w-full overflow-hidden">
-            <div className="flex flex-col h-full relative flex-1 min-w-0">
-                <div className="flex-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                    <div className="w-full max-w-[600px] mx-auto px-5 lg:px-6 pt-6 pb-[26rem]">
-
-                        <div className="relative mb-6 text-left">
-                            <h2 className="pr-32 text-4xl font-black text-foreground tracking-tight leading-none">
-                                {mesaTitulo || (editingPedidoId
-                                    ? (draft.tipo === 'mesa' ? (draft.mesaNombre || (draft.mesaLocalId ? `Mesa ${draft.mesaLocalId}` : 'Mesa')) : `Pedido #${editingPedidoId}`)
-                                    : draft.tipo === 'mesa'
-                                        ? (draft.mesaNombre || (draft.mesaLocalId ? `Mesa ${draft.mesaLocalId}` : 'Mesa'))
-                                        : 'Nuevo pedido')}
-                            </h2>
-                            <div className="absolute right-0 top-0 flex items-center gap-0.5">
-                                <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="sm"
-                                    className="h-8 px-2 text-xs font-semibold text-muted-foreground hover:text-foreground"
-                                    onClick={editingPedidoId ? onCancelEdit : onClear}
-                                    tabIndex={-1}
-                                >
-                                    {editingPedidoId ? 'Cancelar edición' : 'Limpiar'}
-                                </Button>
-                                <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon"
-                                    className="h-8 w-8 text-muted-foreground hover:text-foreground"
-                                    onClick={() => setConfigurandoPos(true)}
-                                    aria-label="Configurar punto de venta"
-                                    tabIndex={-1}
-                                    title="Configurar punto de venta"
-                                >
-                                    <MoreVertical className="h-4 w-4" />
-                                </Button>
-                            </div>
-                            <PosConfigDialog open={configurandoPos} onOpenChange={setConfigurandoPos} />
-                        </div>
-
-                        <Separator className="bg-border/60 mb-6" />
-
-                        {/* Comanda */}
-                        <div className="mb-6">
-                            <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-4">Comanda · {totalItems} ítems</h3>
-                            {!config.catalogoEnColumna && <div id="pos-catalogo-compacto" className="relative z-[1000] mb-2" />}
-                            {draft.items.length === 0 ? (config.catalogoEnColumna ? (
-                                <p className="text-sm text-muted-foreground/60 py-8 text-center border border-dashed border-border rounded-xl">
-                                    Todavía no hay productos
-                                </p>
-                            ) : null) : (
-                                <div className="space-y-0">
-                                    {draft.items.map((it, idx) => (
-                                        <div
-                                            key={it.key}
-                                            role="button"
-                                            tabIndex={-1}
-                                            onClick={() => onEditItem?.(it.key)}
-                                            onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
-                                                if (event.key === 'Enter' || event.key === ' ') {
-                                                    event.preventDefault()
-                                                    onEditItem?.(it.key)
-                                                }
-                                            }}
-                                            className={`w-full flex items-center justify-between gap-3 py-3 text-left rounded-lg transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF7A00] ${idx > 0 ? 'border-t border-border/40' : ''}`}
-                                        >
-                                            <div className="flex-1 min-w-0">
-                                                <p className="font-semibold text-base text-foreground leading-snug">
-                                                    {formatNombreConVariantes(it.nombre, it.varianteNombre, it.varianteSecundariaNombre)}
-                                                </p>
-                                                <p className="text-xs text-muted-foreground mt-0.5">${it.precioUnitario.toLocaleString('es-AR', { minimumFractionDigits: 0 })} c/u</p>
-                                                {it.ingredientesExcluidosNombres && it.ingredientesExcluidosNombres.length > 0 && (
-                                                    <p className="text-xs font-medium text-orange-600 mt-1">Sin: {it.ingredientesExcluidosNombres.join(', ')}</p>
-                                                )}
-                                                {formatAgregados(it.agregados).length > 0 && (
-                                                    <p className="text-xs font-medium text-emerald-600 mt-1">Extras: {formatAgregados(it.agregados).map((ag: any) => ag.nombre).join(', ')}</p>
-                                                )}
-                                            </div>
-                                            <div className="flex items-center gap-3 shrink-0">
-                                                <span className="font-semibold text-base tabular-nums text-foreground">
-                                                    ${(it.precioUnitario * it.cantidad).toLocaleString('es-AR', { minimumFractionDigits: 0 })}
-                                                </span>
-                                                <button
-                                                    type="button"
-                                                    tabIndex={-1}
-                                                    aria-label={`Eliminar ${it.nombre}`}
-                                                    onClick={(event) => { event.stopPropagation(); onRemoveItem?.(it.key) }}
-                                                    className="h-8 w-8 rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive flex items-center justify-center"
-                                                >
-                                                    <Trash2 className="h-4 w-4" />
-                                                </button>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-
-                        {draft.tipo === 'delivery' && draft.deliveryFee > 0 && (
-                            <div className="flex items-center justify-between gap-3 py-3 border-t border-border/40 text-muted-foreground">
-                                <span className="text-sm flex items-center gap-2"><Truck className="h-4 w-4" /> Costo de envío</span>
-                                <span className="text-sm font-medium tabular-nums">${draft.deliveryFee.toLocaleString('es-AR', { minimumFractionDigits: 0 })}</span>
-                            </div>
-                        )}
-
-                    </div>
-                </div>
-                <div data-pos-comanda-footer className="absolute bottom-0 left-0 right-0 z-40 bg-[#FFFBF0] dark:bg-background">
-                    <div className="w-full max-w-[600px] mx-auto px-5 lg:px-6 pt-4 pb-[calc(env(safe-area-inset-bottom)+2rem)] flex flex-col gap-3">
-                        {draft.tipo !== 'mesa' && tiposHabilitados.length > 0 && <div className="grid gap-1 rounded-2xl bg-muted/60 p-1" style={{ gridTemplateColumns: `repeat(${tiposHabilitados.length}, minmax(0, 1fr))` }}>
-                            {tiposHabilitados.includes('delivery') && (
-                                <button onClick={() => { onClearMesa?.(); onUpdate?.({ tipo: 'delivery' }) }} className={cn('h-9 w-full rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-1.5', draft.tipo === 'delivery' ? 'bg-background text-black shadow-sm dark:text-white' : 'text-muted-foreground hover:text-foreground')}>
-                                    <Truck className="h-3.5 w-3.5" />Delivery
-                                </button>
-                            )}
-                            {tiposHabilitados.includes('takeaway') && (
-                                <button onClick={() => { onClearMesa?.(); onUpdate?.({ tipo: 'takeaway' }) }} className={cn('h-9 w-full rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-1.5', draft.tipo === 'takeaway' ? 'bg-background text-black shadow-sm dark:text-white' : 'text-muted-foreground hover:text-foreground')}>
-                                    <ShoppingBag className="h-3.5 w-3.5" />Takeaway
-                                </button>
-                            )}
-                        </div>}
-                        {/* Con un único método habilitado no se muestra ningún botón:
-                            el pedido se guarda directo con ese método. */}
-                        {metodosPagoHabilitados.length > 1 && (
-                            <div className="grid gap-1 rounded-2xl bg-muted/60 p-1" style={{ gridTemplateColumns: `repeat(${metodosPagoHabilitados.length}, minmax(0, 1fr))` }}>
-                                {metodosPagoHabilitados.map((id) => (
-                                    <button key={id} onClick={() => onUpdate?.({ metodoPago: id })} className={cn('h-9 w-full rounded-lg text-xs font-bold transition-colors flex items-center justify-center', draft.metodoPago === id ? 'bg-background text-black shadow-sm dark:text-white' : 'text-muted-foreground hover:text-foreground')}>
-                                        {POS_METODO_LABEL[id]}
-                                    </button>
-                                ))}
-                            </div>
-                        )}
-                        <div className="relative text-left">
-                            <ClienteAutocomplete nombre={draft.nombreCliente} telefono={draft.telefono} mostrarNombre={nombreEditable} mostrarTelefono={telefonoEditable}
-                                compacto onChange={datos => onUpdate?.(datos)} />
-                            {draft.tipo !== 'mesa' && config.camposCliente.direccion && <div className={cn('flex h-9 items-center gap-2 border-b border-border/60 focus-within:border-[#FF7A00]', (nombreEditable || telefonoEditable) && 'mt-3')}>
-                                <MapPin className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                                <Input
-                                    value={draft.direccion}
-                                    onChange={(event) => onUpdate?.({ direccion: event.target.value })}
-                                    placeholder="Dirección de entrega"
-                                    disabled={draft.tipo !== 'delivery'}
-                                    className="h-9 min-w-0 flex-1 px-0 border-0 rounded-none bg-transparent dark:bg-transparent focus-visible:ring-0 disabled:cursor-not-allowed disabled:opacity-45"
-                                />
-                            </div>}
-
-                        </div>
-                        {config.notas && (
-                            <div>
-                                <Label className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest mb-1 block">Nota</Label>
-                                <Input value={draft.notas} onChange={(event) => onUpdate?.({ notas: event.target.value })} placeholder="Aclaraciones del pedido" className="h-10 rounded-xl" />
-                            </div>
-                        )}
-                        <div className="flex items-baseline justify-between gap-3">
-                            <span className="text-sm font-semibold text-muted-foreground uppercase tracking-widest">Total</span>
-                            <span className="text-3xl font-black tracking-tight text-[#FF7A00]">
-                                ${draft.total.toLocaleString('es-AR', { minimumFractionDigits: 0 })}
-                            </span>
-                        </div>
-                        {(editingPedidoId || draft.tipo === 'mesa') && (
-                            <div className="flex items-center justify-end gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                                {draft.submitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle className="h-3.5 w-3.5" />}
-                                <span>
-                                    {draft.items.length === 0 && !editingPedidoId
-                                        ? 'Agregá un producto para abrir la mesa'
-                                        : draft.submitting
-                                            ? 'Guardando…'
-                                            : draft.hasChanges
-                                                ? 'Guardado pendiente…'
-                                                : 'Guardado'}
-                                </span>
-                            </div>
-                        )}
-                        <div className="flex flex-col gap-2">
-                            <div className="flex items-center gap-2">
-                                {editingPedidoId || draft.tipo === 'mesa' ? (
-                                    <Button
-                                        type="button"
-                                        onClick={onSubmit}
-                                        disabled={draft.submitting || !draft.hasChanges || draft.items.length === 0}
-                                        className="flex-1 h-14 rounded-2xl bg-[#FF7A00] text-lg font-bold text-white hover:bg-[#E66E00] disabled:opacity-50"
-                                    >
-                                        {draft.submitting ? (
-                                            <>
-                                                <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Guardando…
-                                            </>
-                                        ) : (
-                                            'Guardar cambios'
-                                        )}
-                                    </Button>
-                                ) : (
-                                    <Button
-                                        onClick={onSubmit}
-                                        disabled={draft.items.length === 0 || draft.submitting}
-                                        className="flex-1 h-14 rounded-2xl bg-[#FF7A00] text-lg font-bold text-white hover:bg-[#E66E00]"
-                                    >
-                                        {draft.submitting ? <Loader2 className="h-5 w-5 animate-spin" /> : (requiereConfirmarCobro({ config, modoEdicion: !!editingPedidoId, tipo: draft.tipo, conMesa: mesaAsignada != null, metodoPago: draft.metodoPago }) ? 'Cobrar' : 'Anotar pedido')}
-                                    </Button>
-                                )}
-                                {editingPedidoId && draft.tipo === 'mesa' && mesaAsignada && onDispatchMesa && (
-                                    <button
-                                        type="button"
-                                        onClick={() => void onDispatchMesa()}
-                                        disabled={draft.items.length === 0 || draft.submitting}
-                                        aria-label="Despachar mesa"
-                                        title="Despachar mesa"
-                                        className="h-14 w-14 shrink-0 rounded-2xl bg-[#FF7A00] text-white transition-colors hover:bg-[#E66E00] disabled:cursor-not-allowed disabled:opacity-50 flex items-center justify-center"
-                                    >
-                                        <Armchair className="h-5 w-5" />
-                                    </button>
-                                )}
-                            </div>
-                            {editingPedidoId && (
-                                <div className="grid grid-cols-2 gap-2">
-                                    <Button type="button" variant="outline" className="h-11 rounded-xl px-2 text-xs font-bold" disabled={draft.submitting} onClick={() => void onPrintNewMesa?.()}>
-                                        <Printer className="mr-1.5 h-4 w-4" /> Imprimir productos nuevos
-                                    </Button>
-                                    <Button type="button" variant="outline" className="h-11 rounded-xl px-2 text-xs font-bold" disabled={draft.submitting} onClick={() => void onPrintAllMesa?.()}>
-                                        <Printer className="mr-1.5 h-4 w-4" /> Reimprimir comanda entera
-                                    </Button>
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    )
-}
-
 // ─────────────────────────────────────────────
 // COMPONENTE PRINCIPAL
 // ─────────────────────────────────────────────
-const Dashboard = () => {
+/**
+ * `vistaPos` es la pantalla Punto de venta (`/dashboard/punto-de-venta`): el POS fijo ocupa la página,
+ * con la lista de pedidos angosta al costado y el detalle en un diálogo. Inicio abre el mismo POS en una ventana.
+ */
+const Dashboard = ({ vistaPos = false }: { vistaPos?: boolean }) => {
+    const navigate = useNavigate()
     const token = useAuthStore((state) => state.token)
     const restaurante = useAuthStore((state) => state.restaurante)
     const { restaurante: restauranteStore, productos: allProductos, suscripcion } = useRestauranteStore()
@@ -1368,7 +1075,6 @@ const Dashboard = () => {
     const tieneEventos = sucursalesList.some(s => s.soloPos)
     const sedeEvento = sucursalesList.find(s => s.id === sucursalActivaId)?.soloPos === true
     const posActivo = sucursalesValidas && posPermitidoEnSede(sucursalesList, sucursalActivaId, posModuloActivo)
-    const { catalogoEnColumna, mostrarColumnaPedidos } = usePosConfig()
     const mesasActivo = useModuloActivo('mesas') && !sedeEvento
     const cierreManualActivo = useModuloActivo('cierre_turno_manual') && !sedeEvento
     const gestionCadetesActiva = useModuloActivo('gestion_cadetes')
@@ -1422,6 +1128,13 @@ const Dashboard = () => {
     // botón para abrirlo ni cierre posible. En móvil el overlay conserva su
     // propio estado para poder ver los pedidos detrás.
     const showPOS = posActivo
+    // En Inicio (computadora) el POS se abre en una ventana grande sobre los pedidos y se cierra sin
+    // perder el borrador. En la pantalla Punto de venta queda fijo; en celular y tablet ocupa toda la pantalla.
+    const posEnVentana = isDesktopViewport && !vistaPos
+    const posFijo = vistaPos && isDesktopViewport
+    // Con el POS en su propia pantalla, Pedidos no ofrece alta (editar un pedido sigue abriendo la ventana).
+    const { posEnPaginaAparte } = usePosConfig()
+    const altaEnPedidos = !vistaPos && !posEnPaginaAparte
     const [showPosMovil, setShowPosMovil] = useState(false)
     const [pedidoPosEditando, setPedidoPosEditando] = useState<PosEditablePedido | null>(null)
     // Evita que el borrador activo se vea mientras se carga un pedido existente
@@ -2448,16 +2161,6 @@ const Dashboard = () => {
         setMobileView('detail')
     }
 
-    // Mientras se consulta un pedido, el catálogo no debe agregar productos a
-    // esa vista. Un clic sobre su columna vuelve de forma explícita al borrador.
-    const catalogoPosMuteado = showPOS && posContext === 'pedidoExistente' && selectedUnifiedPedido != null
-
-    // El configurador del ítem se abre sobre la comanda para ajustar variantes,
-    // ingredientes y extras sin perder el buscador permanente.
-    const editarItemComanda = useCallback((key: string) => {
-        posRef.current?.editItem(key)
-    }, [])
-
     const abrirNuevoPedido = () => {
         if (!posActivo) return
         // El alta parte siempre de una comanda vacía, incluso si había un
@@ -2875,7 +2578,7 @@ const Dashboard = () => {
     // el borrador (queda en sessionStorage): al volver con "Seguir pedido" reaparece tal cual.
     const posMovilVisible = posActivo && showPosMovil && !isDesktopViewport
     // Con el POS oculto no hay snapshot del borrador: se lee de donde el POS lo persiste.
-    const unidadesBorrador = posActivo && !showPosMovil && !isDesktopViewport
+    const unidadesBorrador = posActivo && !showPosMovil && (!isDesktopViewport || posEnVentana)
         ? unidadesBorradorGuardado(sucursalActivaId, restaurante?.id)
         : 0
     const verPedidosDesdePos = () => {
@@ -2909,7 +2612,16 @@ const Dashboard = () => {
         ...(sucursalesList.some((sede) => sede.activo || sede.soloPos)
             ? [{ id: 'sucursal', label: 'Cambiar sucursal', icon: Store, onSelect: () => setShowSucursalSelector(true) }]
             : []),
+        ...(vistaPos ? [{ id: 'ajustes-pos', label: 'Ajustes y eventos', icon: Settings, onSelect: () => navigate('/dashboard/punto-de-venta/ajustes') }] : []),
     ]
+    const detalleFijoAbierto = selectedUnifiedPedido != null || showOrderMap
+    const cerrarDetalleFijo = () => { setSelectedUnifiedPedido(null); setShowOrderMap(false) }
+    useEffect(() => {
+        if (!posFijo || !detalleFijoAbierto) return
+        const alTeclear = (event: KeyboardEvent) => { if (event.key === 'Escape') { setSelectedUnifiedPedido(null); setShowOrderMap(false) } }
+        window.addEventListener('keydown', alTeclear)
+        return () => window.removeEventListener('keydown', alTeclear)
+    }, [posFijo, detalleFijoAbierto])
 
     // El selector del día sigue disponible al abrir el POS; solo el mapa lo reemplaza.
     const isDayTitle = !(mobileView === 'detail' && showOrderMap)
@@ -2996,7 +2708,7 @@ const Dashboard = () => {
                     )}
                     {/* En desktop el POS queda siempre abierto con el módulo activo;
                         el botón sólo permite reabrir el overlay móvil. */}
-                    {!isDesktopViewport && posActivo && isDayTitle && !showPosMovil && (
+                    {!isDesktopViewport && posActivo && altaEnPedidos && isDayTitle && !showPosMovil && (
                         <Button
                             variant="outline"
                             onClick={openPOS}
@@ -3185,13 +2897,24 @@ const Dashboard = () => {
             {/* ── MAIN CONTENT ── */}
             <div className="relative flex-1 flex overflow-hidden lg:justify-center lg:gap-4 lg:p-4">
 
-                {dashboardMode === 'orders' && posActivo && !showCierreTurno && !showCerrarTurno && (
+                {dashboardMode === 'orders' && posActivo && altaEnPedidos && !showCierreTurno && !showCerrarTurno && (
                     <Button
                         type="button"
                         onClick={abrirNuevoPedido}
-                        className={cn("absolute left-3 right-3 top-2 z-10 h-11 rounded-xl bg-[#FF7A00] text-base font-bold text-white hover:bg-[#E66E00]", catalogoEnColumna ? 'lg:hidden' : 'lg:left-auto lg:right-auto lg:top-4 lg:w-[calc(100%-2rem)] lg:max-w-[1016px] xl:w-[1136px] xl:max-w-none 2xl:w-[1216px]')}
+                        className={cn("absolute left-3 right-3 top-2 z-10 h-11 rounded-xl bg-[#FF7A00] text-base font-bold text-white hover:bg-[#E66E00]", 'lg:left-auto lg:right-auto lg:top-4 lg:w-[calc(100%-2rem)] lg:max-w-[1016px] xl:w-[1136px] xl:max-w-none 2xl:w-[1216px]')}
                     >
                         + Nuevo pedido
+                    </Button>
+                )}
+                {dashboardMode === 'orders' && posEnVentana && altaEnPedidos && unidadesBorrador > 0 && !showCierreTurno && !showCerrarTurno && (
+                    <Button
+                        type="button"
+                        variant="outline"
+                        onClick={openPOS}
+                        className="absolute right-6 top-5 z-20 hidden h-9 gap-1.5 rounded-lg border-white/40 bg-white/15 text-sm font-bold text-white hover:bg-white/25 hover:text-white lg:flex"
+                    >
+                        <ShoppingCart className="h-4 w-4" />
+                        Seguir pedido ({unidadesBorrador})
                     </Button>
                 )}
 
@@ -3199,11 +2922,9 @@ const Dashboard = () => {
                     <>
                         {/* ── PANEL IZQUIERDO: LISTA COMPACTA DE PEDIDOS ── */}
                         <div className={cn(
-                            "mt-14 min-h-0 w-full flex-col shrink-0 bg-[#FFFBF0] dark:bg-background lg:rounded-2xl lg:overflow-hidden",
-                            "lg:w-[400px] xl:w-[520px] 2xl:w-[600px]",
-                            showPOS && isDesktopViewport && catalogoEnColumna && "lg:flex-1 lg:w-auto xl:w-auto 2xl:w-auto min-w-0",
+                            "min-h-0 w-full flex-col shrink-0 bg-[#FFFBF0] dark:bg-background lg:rounded-2xl lg:overflow-hidden",
+                            vistaPos ? 'lg:w-[300px] xl:w-[340px] 2xl:w-[380px]' : cn(posActivo && altaEnPedidos && 'mt-14', 'lg:w-[400px] xl:w-[520px] 2xl:w-[600px]'),
                             mobileView === 'orders' ? 'flex' : 'hidden lg:flex',
-                            showPOS && isDesktopViewport && !mostrarColumnaPedidos && 'lg:hidden'
                         )}>
                             <div className="p-3 flex items-center justify-between bg-[#FFFBF0]/95 dark:bg-background/95 backdrop-blur">
                                 {posActivo && mesasActivo ? (
@@ -3466,106 +3187,28 @@ const Dashboard = () => {
                             </div>
                         </div>
 
-                        {/* ── COLUMNA CENTRAL: CATÁLOGO DEL POS ── */}
-                        {showPOS && isDesktopViewport && catalogoEnColumna && (
-                            <div className="relative mt-14 hidden min-h-0 min-w-0 flex-1 lg:flex">
-                                {!mostrarColumnaPedidos && <Button
-                                    variant="outline"
-                                    className="absolute -top-12 right-0 z-20 h-11"
-                                    onClick={() => setPosConfig({ ...getPosConfig(), mostrarColumnaPedidos: true })}
-                                >Mostrar pedidos</Button>}
-                                <Button
-                                    type="button"
-                                    onClick={abrirNuevoPedido}
-                                    className={cn('absolute -top-12 left-0 right-0 z-10 h-11 rounded-xl bg-[#FF7A00] text-base font-bold text-white hover:bg-[#E66E00]', !mostrarColumnaPedidos && 'right-36')}
-                                >
-                                    + Nuevo pedido
-                                </Button>
-                                <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-2xl bg-[#FFFBF0] dark:bg-background lg:flex lg:flex-col">
-                                    <div
-                                        id="pos-catalogo-compacto"
-                                        className={cn('h-full min-h-0 transition-all', catalogoPosMuteado && 'pointer-events-none opacity-35 grayscale')}
-                                    />
-                                    {catalogoPosMuteado && (
-                                        <button
-                                            type="button"
-                                            onClick={volverAlBorrador}
-                                            className="absolute inset-0 z-10 flex cursor-pointer items-center justify-center bg-background/20 p-6 text-center"
-                                            aria-label="Volver al borrador de pedido"
-                                        >
-                                            <span className="rounded-xl border border-border bg-background/95 px-4 py-3 text-sm font-bold text-foreground shadow-sm">
-                                                Hacé clic para volver al borrador
-                                            </span>
-                                        </button>
-                                    )}
-                                </div>
-                            </div>
-                        )}
-
                         {/* ── PANEL DERECHO: DETALLE OPERATIVO ──
                             Ancho fijo al del ticket (≈600px) para que el panel no sea más grande
                             que su contenido. El margen derecho en xl/2xl compensa el ensanche de la
                             lista: mantiene el centro del detalle en el mismo punto para que NO se
                             mueva a la derecha cuando la lista crece. El catálogo ocupa una columna
                             central sólo cuando se activa esa opción en la configuración del POS. */}
-                        <div className={cn(
-                            "mt-14 min-h-0 w-full bg-[#FFFBF0] dark:bg-background relative overflow-hidden lg:rounded-2xl",
-                            "lg:flex-1 lg:max-w-[600px] xl:flex-none xl:w-[600px]",
-                            showPOS && isDesktopViewport && catalogoEnColumna && "lg:w-[min(600px,50vw)] lg:flex-none xl:w-[600px] min-w-0",
-                            mobileView === 'detail' ? 'flex flex-col' : 'hidden lg:flex lg:flex-col'
+                        {/* En Punto de venta el detalle es un diálogo sobre el POS. */}
+                        {posFijo && detalleFijoAbierto && (
+                            <div aria-hidden onClick={cerrarDetalleFijo} className="fixed inset-0 z-50 animate-in bg-black/55 backdrop-blur-[2px] duration-150 fade-in" />
+                        )}
+                        <div
+                            role={posFijo && detalleFijoAbierto ? 'dialog' : undefined}
+                            aria-modal={posFijo && detalleFijoAbierto ? true : undefined}
+                            className={cn(
+                            "min-h-0 w-full bg-[#FFFBF0] dark:bg-background relative overflow-hidden lg:rounded-2xl",
+                            posFijo
+                                ? (detalleFijoAbierto
+                                    ? 'fixed left-1/2 top-1/2 z-50 flex h-[min(90vh,900px)] w-[min(640px,94vw)] -translate-x-1/2 -translate-y-1/2 flex-col shadow-2xl animate-in fade-in zoom-in-[0.98] duration-150'
+                                    : 'hidden')
+                                : cn(posActivo && altaEnPedidos && 'mt-14', 'lg:flex-1 lg:max-w-[600px] xl:flex-none xl:w-[600px]', mobileView === 'detail' ? 'flex flex-col' : 'hidden lg:flex lg:flex-col'),
                         )}>
-                            {showPOS && isDesktopViewport && (
-                                <PuntoDeVenta
-                                    key={pedidoPosEditando ? `pos-edit-${pedidoPosEditando.id}-${pedidoPosEditando.version}` : 'pos-activo'}
-                                    ref={posRef}
-                                    onClose={closePOS}
-                                    onCreated={handlePedidoManualCreado}
-                                    onUpdated={handlePedidoManualActualizado}
-                                    onExistingMesaProductsAdded={reservarProductosNuevosMesaParaImpresionManual}
-                                    onExistingPedidoUpdated={reservarPedidoEditadoSinAutoImpresion}
-                                    onDispatchMesa={() => { if (pedidoPosEditando) void handleDespachar('mesa', pedidoPosEditando.id) }}
-                                    onPrintNewMesa={() => imprimirPedidoEditado(true)}
-                                    onPrintAllMesa={() => imprimirPedidoEditado(false)}
-                                    sucursalActivaId={sucursalActivaId}
-                                    sedeEvento={sedeEvento}
-                                    sucursalNombre={sucursalNombre}
-                                    onDraftChange={setDraftPos}
-                                    onStartDraft={pedidoPosEditando ? undefined : volverAlBorrador}
-                                    mesaAsignada={mesaPosAsignada}
-                                    onClearMesa={() => setMesaPosAsignada(null)}
-                                    onMesaOcupadaDetectada={fetchPedidosMesaAbiertos}
-                                    autoFocusSearch={posContext === 'borrador'}
-                                    onProductSearchIntent={catalogoPosMuteado ? volverAlBorrador : undefined}
-                                    initialPedido={pedidoPosEditando}
-                                    onViewPedido={volverAVistaPedido}
-                                    mostrarBotonCerrar={false}
-                                    catalogoCompacto
-                                />
-                            )}
-                            {showPOS && isDesktopViewport && posContext === 'borrador' ? (
-                                cargandoPedidoPos ? (
-                                    <div className="flex h-full flex-col items-center justify-center gap-3 text-muted-foreground">
-                                        <Loader2 className="h-6 w-6 animate-spin text-[#FF7A00]" />
-                                        <span className="text-sm font-medium">Cargando pedido…</span>
-                                    </div>
-                                ) : (
-                                    <PosComandaPreview
-                                        draft={draftPos}
-                                        onEditItem={editarItemComanda}
-                                        onRemoveItem={(key) => posRef.current?.removeItem(key)}
-                                        onUpdate={(changes) => posRef.current?.updateDraft(changes)}
-                                        onSubmit={() => posRef.current?.submitDraft()}
-                                        onDispatchMesa={() => { if (pedidoPosEditando) void handleDespachar('mesa', pedidoPosEditando.id) }}
-                                        onPrintNewMesa={() => imprimirPedidoEditado(true)}
-                                        onPrintAllMesa={() => imprimirPedidoEditado(false)}
-                                        onClear={() => posRef.current?.clearDraft()}
-                                        onCancelEdit={volverAVistaPedido}
-                                        onClearMesa={() => setMesaPosAsignada(null)}
-                                        editingPedidoId={pedidoPosEditando?.id}
-                                        mesaAsignada={mesaPosAsignada}
-                                    />
-                                )
-                            ) : showOrderMap ? (
+                            {showOrderMap ? (
                                 <OrderMapView
                                     orders={activeOrders}
                                     onClose={() => { setShowOrderMap(false); setMobileView('orders') }}
@@ -4005,9 +3648,22 @@ const Dashboard = () => {
                             Desde md (tablet) cubre también el menú lateral: vendiendo no hace falta
                             navegar, y ese ancho es justo el que decide si caben dos paneles. En
                             celular queda dentro del shell para no perder el acceso al menú. */}
-                        {posActivo && showPosMovil && !isDesktopViewport && (
-                            <div className="absolute inset-0 z-50 flex bg-background md:fixed lg:hidden">
-                                <div className="flex h-full min-w-0 flex-1 flex-col">
+                        {posActivo && (vistaPos || showPosMovil) && (
+                            <div className={posFijo
+                                ? 'relative flex min-w-0 flex-1 overflow-hidden rounded-2xl border border-border/60 bg-background'
+                                : posEnVentana
+                                ? 'fixed inset-0 z-50 flex items-center justify-center p-4 xl:p-6'
+                                : 'absolute inset-0 z-50 flex bg-background md:fixed lg:hidden'}>
+                                {/* Tocar afuera "minimiza": el borrador queda en sessionStorage y "Seguir pedido" lo retoma. */}
+                                {posEnVentana && <div aria-hidden onClick={verPedidosDesdePos} className="absolute inset-0 animate-in bg-black/55 backdrop-blur-[2px] duration-150 fade-in" />}
+                                <div
+                                    role={posEnVentana ? 'dialog' : undefined}
+                                    aria-modal={posEnVentana || undefined}
+                                    aria-label={posEnVentana ? 'Punto de venta' : undefined}
+                                    className={posEnVentana
+                                        ? 'relative flex h-full max-h-[920px] w-full max-w-[1480px] min-w-0 animate-in flex-col overflow-hidden rounded-2xl border border-border/60 bg-background shadow-2xl duration-200 fade-in zoom-in-[0.98]'
+                                        : 'flex h-full min-w-0 flex-1 flex-col'}
+                                >
                                     {/* Key estable: remontar el POS cerraría la hoja del pedido en cada autoguardado (cada uno
                                         trae una versión nueva) y devolvería el catálogo al principio al abrirse una mesa con el
                                         primer producto. PuntoDeVenta ya rehidrata su estado cuando cambia initialPedido. */}
@@ -4033,7 +3689,8 @@ const Dashboard = () => {
                                         autoFocusSearch={posContext === 'borrador'}
                                         initialPedido={pedidoPosEditando}
                                         onViewPedido={volverAVistaPedido}
-                                        onVerPedidos={verPedidosDesdePos}
+                                        onVerPedidos={posFijo ? undefined : vistaPos ? () => navigate('/dashboard') : verPedidosDesdePos}
+                                        mostrarBotonCerrar={!vistaPos}
                                         pedidosActivos={activeOrdersListado.length}
                                         accionesExtra={accionesPosMovil}
                                     />

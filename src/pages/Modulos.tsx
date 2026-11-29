@@ -81,7 +81,7 @@ function requisitoConfiguracion(modulo: Modulo) {
 }
 
 const RUTAS_CONFIGURACION: Partial<Record<string, string>> = {
-  pos: '/dashboard/punto-de-venta',
+  pos: '/dashboard/punto-de-venta/ajustes',
   mesas: '/dashboard/mesas',
   gestion_stock: '/dashboard/stock',
   motor_recompra: '/dashboard/marketing/recompra',
