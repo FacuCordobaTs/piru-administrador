@@ -1107,6 +1107,8 @@ export interface Producto {
   activo: boolean;
   puntosGanados: number;
   puntosNecesarios: number;
+  /** Variantes primarias: `puntosNecesarios` null = cuesta lo mismo que el producto, 0 = no se canjea. */
+  variantes?: Array<{ id: number; nombre: string; puntosNecesarios?: number | null }>;
 }
 export interface FranjaFloja {
   id: string;

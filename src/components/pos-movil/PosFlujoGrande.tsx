@@ -15,7 +15,8 @@ interface PosFlujoGrandeProps {
 
 /**
  * POS en pantalla grande (ventana de Pedidos, pantalla Punto de venta y tablet). El pedido se arma en
- * pasos —Productos, Entrega, Cliente, Pago, sólo los que este pedido necesita— que ocupan el área
+ * pasos —Productos, Entrega, Cliente, Pago, sólo los que este pedido necesita, y juntos en una
+ * pantalla cuando tienen pocas opciones— que ocupan el área
  * principal, mientras la comanda queda fija a la derecha con los productos, el total y la acción.
  * `datos.paso` sigue siendo de `PuntoDeVenta` ('productos' | 'datos'): el subpaso de datos vive acá.
  */
@@ -25,8 +26,12 @@ export function PosFlujoGrande({ items, datos, acciones, catalogo }: PosFlujoGra
     const [subPasoElegido, setSubPaso] = useState<Exclude<PasoGrande, 'productos'>>('entrega')
     // Si anotar un delivery falla por la dirección, se muestra el paso donde se carga.
     const subPaso = datos.direccionFaltante && pasos.some((paso) => paso.id === 'entrega') ? 'entrega' : subPasoElegido
-    const actual: PasoGrande = datos.paso === 'productos' ? 'productos' : (pasos.find((paso) => paso.id === subPaso) ? subPaso : pasos[pasos.length - 1].id)
+    // Cada pantalla puede juntar varios pasos (p. ej. el beeper con el pago): se busca la que tiene el elegido.
+    const actual: PasoGrande = datos.paso === 'productos'
+        ? 'productos'
+        : (pasos.find((paso) => paso.incluye.includes(subPaso)) ?? pasos[1] ?? pasos[0]).id
     const indice = pasos.findIndex((paso) => paso.id === actual)
+    const incluye = pasos[indice].incluye
     const siguiente = pasos[indice + 1]
     const sinProductos = items.length === 0
 
@@ -94,9 +99,11 @@ export function PosFlujoGrande({ items, datos, acciones, catalogo }: PosFlujoGra
                             >
                                 <ArrowLeft className="h-4 w-4" /> {pasos[indice - 1]?.titulo ?? 'Productos'}
                             </button>
-                            {actual === 'entrega' && <PasoEntrega datos={datos} acciones={acciones} conBeeper={conBeeper} />}
-                            {actual === 'cliente' && <PasoCliente datos={datos} acciones={acciones} />}
-                            {actual === 'pago' && <PasoPago datos={datos} acciones={acciones} />}
+                            <div className="space-y-10">
+                                {incluye.includes('entrega') && <PasoEntrega datos={datos} acciones={acciones} conBeeper={conBeeper} />}
+                                {incluye.includes('cliente') && <PasoCliente datos={datos} acciones={acciones} />}
+                                {incluye.includes('pago') && <PasoPago datos={datos} acciones={acciones} />}
+                            </div>
                         </div>
                     </div>
                 )}

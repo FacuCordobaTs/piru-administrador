@@ -244,9 +244,9 @@ export const formatComanda = (
     }
 
     if (pedido.notas) {
-        // Las notas son información operativa de cocina y se destacan junto a
-        // productos, variantes, ingredientes y extras.
-        commands.push(ESC + '!' + (grandeMayusculas ? '\x18' : '\x08'));
+        // Las notas son información operativa de cocina y se destacan sobre
+        // productos, variantes, ingredientes y extras: negrita + doble alto y ancho.
+        commands.push(ESC + '!' + '\x38');
         commands.push(`NOTAS: ${pedido.notas}\n`);
         commands.push(ESC + '!' + '\x00');
         commands.push('--------------------------------\n');
@@ -319,7 +319,7 @@ export const formatComanda = (
             commands.push(ESC + '!' + '\x00');
         }
         if (item.nota?.trim()) {
-            commands.push(ESC + '!' + '\x18');
+            commands.push(ESC + '!' + '\x38'); // Negrita + doble alto y ancho
             commands.push(`${indent}  NOTA: ${item.nota.trim()}\n`);
             commands.push(ESC + '!' + '\x00');
         }

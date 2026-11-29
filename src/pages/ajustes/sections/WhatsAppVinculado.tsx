@@ -4,7 +4,12 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { whatsappVinculadoApi, type EstadoWhatsappVinculado } from '@/lib/api'
+import {
+  whatsappVinculadoApi,
+  type EstadoSesionVinculada,
+  type EstadoWhatsappVinculado,
+  type LineaWhatsappVinculado,
+} from '@/lib/api'
 import { useAuthStore } from '@/store/authStore'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 
@@ -12,13 +17,16 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
  * WhatsApp del local vinculado como dispositivo (como WhatsApp Web). Sólo para locales sin avisos
  * automáticos. Sirve para dos cosas: confirmar que el cliente mandó su pedido (y tomar su número
  * sin pedírselo en el checkout) y mandar solas las tandas de recompra con un tope diario.
+ *
+ * Con sucursales, cada número al que la tienda manda pedidos (el del local y el de cada sucursal con
+ * WhatsApp propio) se vincula aparte: una tarjeta por línea.
  */
 export default function WhatsAppVinculado() {
   const token = useAuthStore((s) => s.token)
   const [estado, setEstado] = useState<EstadoWhatsappVinculado | null>(null)
   const [error, setError] = useState('')
-  const [pidiendo, setPidiendo] = useState(false)
-  const [confirmarDesvincular, setConfirmarDesvincular] = useState(false)
+  const [pidiendo, setPidiendo] = useState<number | null>(null)
+  const [confirmarDesvincular, setConfirmarDesvincular] = useState<LineaWhatsappVinculado | null>(null)
 
   const leer = useCallback(async () => {
     if (!token) return
@@ -35,33 +43,36 @@ export default function WhatsAppVinculado() {
     void leer()
   }, [leer])
 
+  const lineas = estado ? lineasDe(estado) : []
+  const varias = lineas.length > 1
+
   // Mientras se espera el escaneo, el código rota cada ~20 segundos.
-  const esperando = estado?.estado === 'esperando_qr' || estado?.estado === 'preparando'
+  const esperando = lineas.some((l) => l.estado === 'esperando_qr' || l.estado === 'preparando')
   useEffect(() => {
     if (!esperando) return
     const t = window.setInterval(() => void leer(), 3000)
     return () => clearInterval(t)
   }, [esperando, leer])
 
-  const vincular = async () => {
+  const vincular = async (sucursalId: number) => {
     if (!token) return
-    setPidiendo(true)
+    setPidiendo(sucursalId)
     try {
-      const res = await whatsappVinculadoApi.vincular(token)
+      const res = await whatsappVinculadoApi.vincular(token, sucursalId)
       setEstado(res.data)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'No pudimos generar el código.')
     } finally {
-      setPidiendo(false)
+      setPidiendo(null)
     }
   }
 
-  const desvincular = async () => {
+  const desvincular = async (sucursalId: number) => {
     if (!token) return
     try {
-      const res = await whatsappVinculadoApi.desvincular(token)
+      const res = await whatsappVinculadoApi.desvincular(token, sucursalId)
       setEstado(res.data)
-      toast.success('Desvinculamos tu WhatsApp')
+      toast.success('Desvinculamos ese WhatsApp')
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'No pudimos desvincular tu WhatsApp.')
     }
@@ -72,7 +83,9 @@ export default function WhatsAppVinculado() {
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">WhatsApp del local</h1>
         <p className="text-sm text-muted-foreground">
-          Vinculá el WhatsApp donde te llegan los pedidos, igual que cuando abrís WhatsApp Web. Tu celular sigue andando como siempre.
+          {varias
+            ? 'Vinculá cada WhatsApp donde te llegan pedidos: el del local y el de cada sucursal que tiene uno propio. Es como abrir WhatsApp Web; los celulares siguen andando como siempre.'
+            : 'Vinculá el WhatsApp donde te llegan los pedidos, igual que cuando abrís WhatsApp Web. Tu celular sigue andando como siempre.'}
         </p>
       </header>
 
@@ -86,10 +99,23 @@ export default function WhatsAppVinculado() {
         </p>
       ) : !estado.disponible ? (
         <p className="rounded-2xl bg-muted/60 p-5 text-sm">Esta función todavía no está disponible. Escribinos y te avisamos cuando esté.</p>
-      ) : estado.estado === 'conectado' || estado.estado === 'desconectado' ? (
-        <Conectado estado={estado} onDesvincular={() => setConfirmarDesvincular(true)} />
+      ) : varias ? (
+        <div className="space-y-4">
+          {lineas.map((linea) => (
+            <Linea
+              key={linea.sucursalId}
+              linea={linea}
+              pidiendo={pidiendo === linea.sucursalId}
+              otraEsperando={esperando && linea.estado !== 'esperando_qr' && linea.estado !== 'preparando'}
+              onVincular={() => vincular(linea.sucursalId)}
+              onDesvincular={() => setConfirmarDesvincular(linea)}
+            />
+          ))}
+        </div>
+      ) : lineas[0].estado === 'conectado' || lineas[0].estado === 'desconectado' ? (
+        <Conectado estado={lineas[0]} onDesvincular={() => setConfirmarDesvincular(lineas[0])} />
       ) : (
-        <Vincular estado={estado} pidiendo={pidiendo} onVincular={vincular} />
+        <Vincular estado={lineas[0]} pidiendo={pidiendo === lineas[0].sucursalId} onVincular={() => vincular(lineas[0].sucursalId)} />
       )}
 
       <section className="space-y-3">
@@ -100,13 +126,14 @@ export default function WhatsAppVinculado() {
             <span>
               <b>Confirmar pedidos sin pedir el celular.</b> Cuando el cliente te manda el mensaje del pedido («Pedido #123»), lo marcamos como recibido y
               guardamos su número. Así la tienda no le pregunta el celular en el checkout.
+              {varias && ' Con sucursales, eso pasa sólo en las que tienen su WhatsApp vinculado; en las demás la tienda lo sigue pidiendo.'}
             </span>
           </li>
           <li className="flex gap-3">
             <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />
             <span>
               <b>Mandar solas las tandas de recompra</b>, con la foto del producto, desde tu mismo número. Salen de a una, con pausas y como mucho{' '}
-              {estado?.limiteDiario ?? 30} por día, para cuidar tu WhatsApp.
+              {estado?.limiteDiario ?? 30} por día{varias ? ' por cada número' : ''}, para cuidar tu WhatsApp.
             </span>
           </li>
           <li className="flex gap-3">
@@ -120,19 +147,86 @@ export default function WhatsAppVinculado() {
       </section>
 
       <ConfirmDialog
-        open={confirmarDesvincular}
-        onOpenChange={setConfirmarDesvincular}
-        titulo="¿Desvincular tu WhatsApp?"
-        descripcion="La tienda vuelve a pedirle el celular al cliente y las tandas que estaban saliendo solas se frenan. Podés vincularlo de nuevo cuando quieras."
+        open={confirmarDesvincular != null}
+        onOpenChange={(abierto) => { if (!abierto) setConfirmarDesvincular(null) }}
+        titulo={varias && confirmarDesvincular ? `¿Desvincular el WhatsApp de ${confirmarDesvincular.nombre}?` : '¿Desvincular tu WhatsApp?'}
+        descripcion="La tienda vuelve a pedirle el celular al cliente y las tandas que estaban saliendo solas desde ese número se frenan. Podés vincularlo de nuevo cuando quieras."
         confirmLabel="Desvincular"
         destructivo
-        onConfirm={desvincular}
+        onConfirm={() => { if (confirmarDesvincular) void desvincular(confirmarDesvincular.sucursalId) }}
       />
     </div>
   )
 }
 
-function Conectado({ estado, onDesvincular }: { estado: EstadoWhatsappVinculado; onDesvincular: () => void }) {
+/** Un backend anterior a las líneas por sucursal no manda `lineas`: su única sesión es la principal. */
+function lineasDe(estado: EstadoWhatsappVinculado): LineaWhatsappVinculado[] {
+  if (estado.lineas && estado.lineas.length > 0) return estado.lineas
+  return [{ estado: estado.estado, qr: estado.qr, telefono: estado.telefono, sucursalId: 0, nombre: 'WhatsApp del local', numero: null, sucursales: [], huerfana: false }]
+}
+
+function Linea({
+  linea,
+  pidiendo,
+  otraEsperando,
+  onVincular,
+  onDesvincular,
+}: {
+  linea: LineaWhatsappVinculado
+  pidiendo: boolean
+  otraEsperando: boolean
+  onVincular: () => void
+  onDesvincular: () => void
+}) {
+  const vinculada = linea.estado === 'conectado' || linea.estado === 'desconectado'
+  const vinculando = linea.estado === 'esperando_qr' || linea.estado === 'preparando' || pidiendo
+  const deDonde = linea.huerfana
+    ? 'Esta sucursal ya no tiene WhatsApp propio: sus pedidos van al del local. Desvinculalo.'
+    : linea.sucursales.length > 0
+      ? `Pedidos de ${linea.sucursales.join(', ')}`
+      : linea.sucursalId === 0 ? 'Pedidos sin sucursal' : ''
+  return (
+    <div className="space-y-4 rounded-2xl border border-border/60 p-5">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className={`flex size-10 items-center justify-center rounded-full ${linea.estado === 'conectado' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40' : 'bg-muted text-muted-foreground'}`}>
+          <MessageCircle className="size-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="font-medium">{linea.nombre}</p>
+          <p className="text-sm text-muted-foreground">
+            {vinculada ? `+${linea.telefono}` : linea.numero ?? 'Sin número cargado'}
+            {deDonde && ` · ${deDonde}`}
+          </p>
+        </div>
+        <Badge variant="secondary" className={linea.estado === 'conectado' ? 'border-emerald-500/30 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400' : ''}>
+          {linea.estado === 'conectado' ? 'Conectado' : linea.estado === 'desconectado' ? 'Sin conexión' : vinculando ? 'Vinculando…' : 'Sin vincular'}
+        </Badge>
+      </div>
+      {vinculada ? (
+        <>
+          {linea.estado === 'desconectado' && (
+            <p className="text-sm text-muted-foreground">
+              Revisá que ese celular tenga internet. Si lo sacaste desde «Dispositivos vinculados», desvinculalo acá y volvé a escanear el código.
+            </p>
+          )}
+          <Button variant="outline" onClick={onDesvincular} className="gap-2">
+            <Unlink className="size-4" />
+            Desvincular
+          </Button>
+        </>
+      ) : vinculando ? (
+        <Vincular estado={linea} pidiendo={pidiendo} onVincular={onVincular} />
+      ) : linea.huerfana ? null : (
+        <Button onClick={onVincular} disabled={otraEsperando} className="gap-2">
+          <RefreshCw className="size-4" />
+          Vincular este WhatsApp
+        </Button>
+      )}
+    </div>
+  )
+}
+
+function Conectado({ estado, onDesvincular }: { estado: EstadoSesionVinculada; onDesvincular: () => void }) {
   const conectado = estado.estado === 'conectado'
   return (
     <div className="space-y-4 rounded-2xl border border-border/60 p-5">
@@ -161,7 +255,7 @@ function Conectado({ estado, onDesvincular }: { estado: EstadoWhatsappVinculado;
   )
 }
 
-function Vincular({ estado, pidiendo, onVincular }: { estado: EstadoWhatsappVinculado; pidiendo: boolean; onVincular: () => void }) {
+function Vincular({ estado, pidiendo, onVincular }: { estado: EstadoSesionVinculada; pidiendo: boolean; onVincular: () => void }) {
   const qr = estado.estado === 'esperando_qr' ? estado.qr : undefined
   return (
     <div className="grid gap-6 rounded-2xl border border-border/60 p-5 md:grid-cols-[1fr_auto]">

@@ -92,6 +92,8 @@ export interface MensajeTanda {
     favorito: string | null;
     puntos: number | null;
     esVip: boolean;
+    /** Por qué va sin beneficio; las tandas anteriores no lo traen. */
+    sinBeneficio?: "sin_presupuesto" | "no_lo_necesita" | "presupuesto_agotado" | null;
   };
   beneficio: {
     tipo: TipoBeneficio;

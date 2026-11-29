@@ -312,19 +312,64 @@ export interface PosMovilProps {
 // ─────────────────────────────────────────────
 export type PasoGrande = 'productos' | 'entrega' | 'cliente' | 'pago'
 
-export interface PasoInfo { id: PasoGrande; titulo: string }
+/** Una pantalla del flujo: uno o más pasos que se muestran juntos. `id` es el primero de `incluye`. */
+export interface PasoInfo { id: PasoGrande; titulo: string; incluye: PasoGrande[] }
 
-/** Pasos que tiene ESTE pedido: los que no tienen nada para decidir no aparecen. */
+/**
+ * Alto aproximado (px) de cada pregunta de los pasos, con su título. Sirve para juntar pasos en una
+ * pantalla sólo si entran sin scrollear en una tablet o una compu chica.
+ */
+const ALTO_PREGUNTA = { tipo: 130, beeper: 190, cliente: 230, metodos: 150, notas: 130 }
+const SEPARACION = 40
+const ALTO_MAX_PANTALLA = 560
+
+/**
+ * Pantallas que tiene ESTE pedido: los pasos que no tienen nada para decidir no aparecen, y los que
+ * tienen pocas opciones se juntan en una sola pantalla (por ejemplo, el beeper con el pago) para no
+ * tener que apretar Continuar de más. Un delivery queda solo: la dirección necesita su lugar.
+ */
 export function pasosDelPedido(datos: PosPedidoDatos, conBeeper: boolean): PasoInfo[] {
     const esMesa = datos.tipo === 'mesa'
     const elegirTipo = !esMesa && datos.tiposHabilitados.length > 1
-    const conEntrega = elegirTipo || datos.tipo === 'delivery' || (conBeeper && datos.tipo === 'takeaway')
+    const conBeeperTakeaway = conBeeper && datos.tipo === 'takeaway'
+    const esDelivery = datos.tipo === 'delivery'
+    const conEntrega = elegirTipo || esDelivery || conBeeperTakeaway
     const conCliente = datos.campos.nombre || datos.campos.telefono
     const conPago = datos.metodos.length > 1 || datos.mostrarNotas
+    const alto = (...altos: number[]) => {
+        const presentes = altos.filter((valor) => valor > 0)
+        return presentes.reduce((total, valor) => total + valor, 0) + SEPARACION * Math.max(0, presentes.length - 1)
+    }
+    const pasos: Array<{ id: Exclude<PasoGrande, 'productos'>; titulo: string; alto: number; solo?: boolean }> = [
+        ...(conEntrega ? [{
+            id: 'entrega' as const, titulo: 'Entrega', solo: esDelivery,
+            alto: alto(elegirTipo ? ALTO_PREGUNTA.tipo : 0, conBeeperTakeaway ? ALTO_PREGUNTA.beeper : 0),
+        }] : []),
+        ...(conCliente ? [{ id: 'cliente' as const, titulo: 'Cliente', alto: ALTO_PREGUNTA.cliente }] : []),
+        ...(conPago ? [{
+            id: 'pago' as const, titulo: 'Pago',
+            alto: alto(datos.metodos.length > 1 ? ALTO_PREGUNTA.metodos : 0, datos.mostrarNotas ? ALTO_PREGUNTA.notas : 0),
+        }] : []),
+    ]
+    const pantallas: Array<{ pasos: typeof pasos; alto: number }> = []
+    for (const paso of pasos) {
+        const ultima = pantallas[pantallas.length - 1]
+        const entra = ultima && !paso.solo && !ultima.pasos.some((previo) => previo.solo)
+            && alto(ultima.alto, paso.alto) <= ALTO_MAX_PANTALLA
+        if (entra) {
+            ultima.pasos.push(paso)
+            ultima.alto = alto(ultima.alto, paso.alto)
+        } else {
+            pantallas.push({ pasos: [paso], alto: paso.alto })
+        }
+    }
     return [
-        { id: 'productos', titulo: 'Productos' },
-        ...(conEntrega ? [{ id: 'entrega' as const, titulo: 'Entrega' }] : []),
-        ...(conCliente ? [{ id: 'cliente' as const, titulo: 'Cliente' }] : []),
-        ...(conPago ? [{ id: 'pago' as const, titulo: 'Pago' }] : []),
+        { id: 'productos', titulo: 'Productos', incluye: ['productos'] },
+        ...pantallas.map(({ pasos: grupo }) => ({
+            id: grupo[0].id,
+            titulo: grupo.map((paso, i) => (i === 0 ? paso.titulo : paso.titulo.toLowerCase()))
+                .join(', ').replace(/, ([^,]*)$/, ' y $1'),
+            incluye: grupo.map((paso) => paso.id),
+        })),
     ]
 }

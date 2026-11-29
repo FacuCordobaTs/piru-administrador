@@ -374,8 +374,8 @@ function Motor() {
     <p>Recompra no te pide entrar todos los días. Cuando quieras mover las ventas, armás una <strong>tanda</strong>: le decís a cuántos clientes escribirles ahora y cuánto querés invertir en beneficios, y Piru arma un mensaje distinto para cada uno.</p>
     <Figura pie="Una tanda: de toda la base elige a los que conviene escribirles hoy y le arma a cada uno su mensaje y su beneficio."><ArmarTanda /></Figura>
     <Pasos items={[
-      { titulo: "A quién", texto: "Mira toda la base y ordena por lo que vale cada cliente y qué tan buen momento es: su ritmo de pedidos, hace cuánto no pide y si hoy es su día. Te recomienda una cantidad: los que están justo en su momento." },
-      { titulo: "Qué beneficio", texto: "El monto que ponés es lo máximo que se puede ir si todos usan su beneficio. No se reparte parejo ni se va en uno: va donde más mueve la aguja. Al habitual que vuelve solo no le hace falta; al que se está yendo, sí." },
+      { titulo: "A quién", texto: "Mira toda la base y ordena por lo que vale cada cliente y qué tan buen momento es: su ritmo de pedidos, hace cuánto no pide y si hoy es su día. Te recomienda una cantidad: los que están justo en su momento. Una parte de cada tanda queda siempre para los que se están yendo." },
+      { titulo: "Qué beneficio", texto: "El monto que ponés es lo máximo que se puede ir si todos usan su beneficio. No se reparte parejo ni se va en uno: va donde más mueve la aguja. Al habitual que está en su ritmo no le hace falta; al que se está yendo, sí. En cada mensaje ves en qué punto de su ritmo está y por qué lleva o no beneficio." },
       { titulo: "Qué decirle", texto: "Cada mensaje usa su historia: su producto favorito, el día que suele pedir, su último pedido armado en el link o algo nuevo para probar. Ninguno sale igual a otro." },
     ]} />
     <h3>Los beneficios</h3>

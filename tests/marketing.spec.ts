@@ -316,8 +316,8 @@ const tandaEjemplo = {
     {
       id: 2, clienteId: 2, clienteNombre: "Beto", telefono: "5491187654321", orden: 1, segmento: "activo", angulo: "a_tiempo",
       texto: "¡Buenas Beto! 👋\n\nPor cómo venís pidiendo, ya te toca Smash 😉\n\nPedilo en dos toques 👇\nhttps://my.piru.app/brasa/c/lo-mismo?tk=v1.x",
-      motivos: ["Pide cada ~7 días y lleva 8 sin pedir. Está justo en su momento.", "Va sin beneficio: pide seguido y suele volver solo; el mensaje alcanza."],
-      datos: { pedidos: 9, totalGastado: 120000, ticketPromedio: 13300, diasDesdeUltimo: 8, cadenciaDias: 7, diaHabitual: null, favorito: "Smash", puntos: null, esVip: true },
+      motivos: ["Pide cada ~7 días y lleva 8 sin pedir. Está justo en su momento.", "Va sin beneficio: está dentro de su ritmo (pide cada ~7 días y lleva 8); suele volver solo y el mensaje alcanza."],
+      datos: { pedidos: 9, totalGastado: 120000, ticketPromedio: 13300, diasDesdeUltimo: 8, cadenciaDias: 7, diaHabitual: null, favorito: "Smash", puntos: null, esVip: true, sinBeneficio: "no_lo_necesita" },
       beneficio: { tipo: "ninguno", valor: 0, etiqueta: null, costoMaximo: 0, vigenciaHoras: null },
       link: "https://my.piru.app/brasa/c/lo-mismo?tk=v1.x", waMeUrl: "https://api.whatsapp.com/send?phone=5491187654321&text=hola",
       plantilla: null, estado: "pendiente", canalEnvio: null, enviadoAt: null, errorEnvio: null, resultado: null,
@@ -342,6 +342,8 @@ async function mock(
     mensajesMarketing?: number;
     /** El local tiene sucursales, cada una con su WhatsApp (una sin número). */
     sucursales?: boolean;
+    /** Pedidos viejos que nunca pasaron por "Despachar". */
+    sinDespachar?: number;
   } = {},
 ) {
   const envio = opciones.envio ?? { puedeEnviar: true, motivo: null };
@@ -358,6 +360,7 @@ async function mock(
   // Lo que se puede borrar o cambiar vive en el mock: las pantallas vuelven a pedir y lo ven.
   let motor = opciones.motor ?? "activa";
   let clientesVivos = clientes.map((c) => ({ ...c, pedidos: [...c.pedidos] }));
+  let sinDespachar = opciones.sinDespachar ?? 0;
   let cuponesVivos = cupones.map((c) => ({ ...c }));
   let tandas: typeof tandaEjemplo[] = opciones.conTandas ? [tandaEjemplo] : [];
   let campanasVivas: (typeof campana | typeof maestra | typeof reel)[] =
@@ -488,6 +491,13 @@ async function mock(
           },
         ],
       });
+    if (path === "/clientes/pedidos-sin-despachar")
+      return fulfill(envelope({ cantidad: sinDespachar, antiguedadMinimaHoras: 12 }));
+    if (path === "/clientes/pedidos-sin-despachar/despachar") {
+      const despachados = sinDespachar;
+      sinDespachar = 0;
+      return fulfill(envelope({ despachados }));
+    }
     if (path === "/clientes/list" && !url.searchParams.has("pagina"))
       return fulfill(envelope(clientesVivos));
     if (path === "/clientes/list")
@@ -896,6 +906,29 @@ test("cada pantalla de Marketing carga dentro del panel, sin errores", async ({ 
   expect(m.autorizacion("/marketing-local")).toMatch(/^Bearer test\./);
 });
 
+test("Clientes avisa los pedidos sin despachar y los despacha todos", async ({ page }) => {
+  const m = await mock(page, { sinDespachar: 105 });
+  await ir(page, "/dashboard/marketing/clientes");
+  const aviso = page.getByRole("region", { name: "Pedidos sin despachar" });
+  await expect(aviso).toContainText("105 pedidos sin despachar");
+  const listas = m.requests.filter((r) => r === "/clientes/list").length;
+  await aviso.getByRole("button", { name: "Despachar todos" }).click();
+  const dialogo = page.getByRole("alertdialog");
+  await expect(dialogo).toContainText("¿Despachar 105 pedidos?");
+  await dialogo.getByRole("button", { name: "Despachar todos" }).click();
+  await expect(aviso).toHaveCount(0);
+  expect(m.posts.map((p) => p.path)).toContain("/clientes/pedidos-sin-despachar/despachar");
+  // La lista se vuelve a pedir para mostrar los clientes que ahora cuentan.
+  expect(m.requests.filter((r) => r === "/clientes/list").length).toBeGreaterThan(listas);
+});
+
+test("sin pedidos pendientes, Clientes no muestra el aviso", async ({ page }) => {
+  await mock(page);
+  await ir(page, "/dashboard/marketing/clientes");
+  await expect(page.getByRole("heading", { name: "Tus clientes, con nombre" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Pedidos sin despachar" })).toHaveCount(0);
+});
+
 test("Estadísticas unifica las ventas del panel con el resumen de clientes", async ({ page }) => {
   const errores: string[] = [];
   page.on("pageerror", (e) => errores.push(e.message));
@@ -971,11 +1004,19 @@ test("Recompra arma una tanda: cuántos, cuánto invertir y los mensajes con su 
   await expect(page.getByRole("heading", { name: /^Tanda del/ })).toBeVisible();
   expect(m.posts.find((p) => p.path === "/recompra-tandas")?.body).toEqual({ cantidad: 7, presupuesto: 0, alcance: "todo", sucursalId: null });
   await expect(page.getByText("Envío gratis · 3 días")).toBeVisible();
-  await expect(page.getByText(/Por qué:/).first()).toBeVisible();
+  // La tarjeta muestra el ritmo y la decisión del beneficio; para mandar hay que abrirla.
+  await expect(page.getByText("Está en su ritmo: suele volver solo", { exact: false })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Abrir WhatsApp" })).toHaveCount(0);
   await page.screenshot({ path: "node_modules/.cache/marketing-results/tanda.png", fullPage: true });
-  await page.getByRole("button", { name: "Vista previa para Ana" }).click();
-  await expect(page.getByRole("dialog").getByText(/Hace un mes que no pasás/)).toBeVisible();
+  await page.getByRole("button", { name: "Ver el mensaje para Ana" }).click();
+  const detalle = page.getByRole("dialog");
+  await expect(detalle.getByText(/Hace un mes que no pasás/)).toBeVisible();
+  await expect(detalle.getByText("Por qué este mensaje")).toBeVisible();
+  await expect(detalle.getByText("1 de 2").first()).toBeVisible();
   await page.screenshot({ path: "node_modules/.cache/marketing-results/tanda-vista-previa.png" });
+  await detalle.getByRole("link", { name: "Abrir WhatsApp" }).click();
+  // Abierto el WhatsApp, pasa solo al siguiente.
+  await expect(detalle.getByRole("heading", { name: "Beto" })).toBeVisible();
   expect(errores).toEqual([]);
 });
 
@@ -1022,7 +1063,9 @@ test("una tanda automática sin saldo no deja enviar y ofrece comprar mensajes",
   await mock(page, { conTandas: true, mensajesMarketing: 0 });
   await ir(page, "/dashboard/marketing/recompra?tanda=40");
   await expect(page.getByText("No te quedan mensajes de marketing.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Sin mensajes" }).first()).toBeDisabled();
+  await page.getByRole("button", { name: "Ver el mensaje para Ana" }).click();
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Sin mensajes" })).toBeDisabled();
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Comprar mensajes" }).click();
   await expect(page.getByRole("dialog").getByRole("radio")).toHaveCount(3);
   await page.screenshot({ path: "node_modules/.cache/marketing-results/tanda-sin-saldo.png" });

@@ -161,7 +161,18 @@
   color: #111b21;
   overflow-wrap: anywhere;
 }
-.marketing-app .tanda-burbuja:hover { background: #e8e2d8; }
+.marketing-app .tanda-tarjeta--boton {
+  display: block;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+.marketing-app .tanda-tarjeta--boton:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 0 0 1px var(--marketing-ink-3), 0 18px 36px -24px rgb(40 24 8 / 0.55);
+}
+.marketing-app .tanda-tarjeta--boton:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
 .dark .marketing-app .tanda-burbuja { background: #202c33; color: #e9edef; }
 .marketing-app .btn-wa { background: #1faf55; color: #fff; }
 .marketing-app .btn-wa:hover { background: #18994a; }

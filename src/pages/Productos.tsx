@@ -59,6 +59,16 @@ function moverPorId<T extends { id: number }>(lista: T[], id: number, destino: n
   return siguiente
 }
 
+/** "300 pts" o "desde 300 pts" si el canje cuesta distinto según la variante (vacía = el del producto). */
+function puntosCanjeTexto(producto: { puntosNecesarios?: number | null, variantes?: Array<{ puntosNecesarios?: number | null }> }) {
+  const base = Number(producto.puntosNecesarios ?? 0)
+  const variantes = producto.variantes ?? []
+  const costos = variantes.length ? variantes.map(v => (v.puntosNecesarios == null ? base : Number(v.puntosNecesarios))).filter(n => n > 0) : [base]
+  if (!costos.length) return '0 pts'
+  const minimo = Math.min(...costos)
+  return new Set(costos).size > 1 ? `desde ${minimo} pts` : `${minimo} pts`
+}
+
 const Productos = () => {
   const { productos, categorias, isLoading, fetchData, restaurante, setCategorias } = useRestauranteStore()
   const token = useAuthStore((state) => state.token)
@@ -91,7 +101,8 @@ const Productos = () => {
   const [isTogglingActivo, setIsTogglingActivo] = useState(false)
   const [isEliminando, setIsEliminando] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [puntosEditados, setPuntosEditados] = useState({ puntosGanados: false, puntosNecesarios: false })
+  // `variantes`: se editó el canje de alguna variante (sólo entonces se envía, como el resto de los puntos).
+  const [puntosEditados, setPuntosEditados] = useState({ puntosGanados: false, puntosNecesarios: false, variantes: false })
 
   // Derived
   const panelProducto = panelProductoId !== null ? productos.find(p => p.id === panelProductoId) ?? null : null
@@ -109,7 +120,8 @@ const Productos = () => {
     descuento: string
     descuentoFechaInicio: string
     descuentoFechaFin: string
-    variantes: Array<{ id?: number, nombre: string, precio: string }>
+    // `puntosNecesarios` vacío = la variante cuesta lo mismo que el producto en un canje.
+    variantes: Array<{ id?: number, nombre: string, precio: string, puntosNecesarios?: string }>
     variantesSecundarias: Array<{ id?: number, nombre: string, precio: string }>
     tituloVariantesPrimarias: string
     tituloVariantesSecundarias: string
@@ -253,7 +265,7 @@ const Productos = () => {
   }
 
   const abrirPanelNuevo = () => {
-    setPuntosEditados({ puntosGanados: false, puntosNecesarios: false })
+    setPuntosEditados({ puntosGanados: false, puntosNecesarios: false, variantes: false })
     setPanelProductoId(null)
     setPanelNuevo(true)
     setActivePanelType('product')
@@ -271,7 +283,7 @@ const Productos = () => {
   }
 
   const entrarEdicion = async (producto: typeof productos[0]) => {
-    setPuntosEditados({ puntosGanados: false, puntosNecesarios: false })
+    setPuntosEditados({ puntosGanados: false, puntosNecesarios: false, variantes: false })
     setFormData({
       eventoSucursalId: String(producto.eventoSucursalId ?? 0),
       nombre: producto.nombre,
@@ -284,7 +296,7 @@ const Productos = () => {
       descuento: (producto as any).descuento !== undefined && (producto as any).descuento !== null ? (producto as any).descuento.toString() : '',
       descuentoFechaInicio: (producto as any).descuentoFechaInicio ? new Date((producto as any).descuentoFechaInicio).toISOString().slice(0, 16) : '',
       descuentoFechaFin: (producto as any).descuentoFechaFin ? new Date((producto as any).descuentoFechaFin).toISOString().slice(0, 16) : '',
-      variantes: (producto as any).variantes ? (producto as any).variantes.map((v: any) => ({ id: v.id, nombre: v.nombre, precio: v.precio.toString() })) : [],
+      variantes: (producto as any).variantes ? (producto as any).variantes.map((v: any) => ({ id: v.id, nombre: v.nombre, precio: v.precio.toString(), puntosNecesarios: v.puntosNecesarios == null ? '' : String(v.puntosNecesarios) })) : [],
       variantesSecundarias: (producto as any).variantesSecundarias ? (producto as any).variantesSecundarias.map((v: any) => ({ id: v.id, nombre: v.nombre, precio: v.precio.toString() })) : [],
       tituloVariantesPrimarias: (producto as any).tituloVariantesPrimarias || 'Elegí una opción',
       tituloVariantesSecundarias: (producto as any).tituloVariantesSecundarias || 'Elegí también una segunda opción',
@@ -440,7 +452,15 @@ const Productos = () => {
     if (!formData.descripcion.trim()) { toast.error('La descripción es requerida'); return }
     const precio = parseFloat(formData.precio)
     if (isNaN(precio) || precio < 0 || (!formData.soloCanjePuntos && precio === 0)) { toast.error('El precio debe ser mayor a 0, salvo productos sólo canjeables por puntos'); return }
-    if (formData.soloCanjePuntos && !(Number(formData.puntosNecesarios) > 0)) { toast.error('Indicá cuántos puntos cuesta el canje'); return }
+    // Con variantes basta una canjeable: la vacía hereda el costo del producto (backend/src/lib/puntos-variantes.ts).
+    const costoBase = Number(formData.puntosNecesarios) || 0
+    const algunaCanjeable = formData.variantes.length > 0
+      ? formData.variantes.some(v => (v.puntosNecesarios?.trim() ? Number(v.puntosNecesarios) : costoBase) > 0)
+      : costoBase > 0
+    if (formData.soloCanjePuntos && !algunaCanjeable) { toast.error('Indicá cuántos puntos cuesta el canje'); return }
+    if (formData.variantes.some(v => v.puntosNecesarios?.trim() && !(Number.isInteger(Number(v.puntosNecesarios)) && Number(v.puntosNecesarios) >= 0))) {
+      toast.error('Los puntos de cada variante deben ser un entero mayor o igual a 0'); return
+    }
     const variantesInvalidas = [...formData.variantes, ...formData.variantesSecundarias]
       .some(v => !v.nombre.trim() || !Number.isFinite(Number(v.precio)) || Number(v.precio) < 0)
     if (variantesInvalidas) { toast.error('Completá el nombre y precio de todas las variantes'); return }
@@ -478,7 +498,11 @@ const Productos = () => {
         agregadoIds: agregadosSeleccionados,
         agregadoIdsSecundarios: agregadosSecundariosSeleccionados,
         etiquetas: etiquetasProducto.length > 0 ? etiquetasProducto : undefined,
-        variantes: formData.variantes.length > 0 ? formData.variantes.map(v => ({ id: v.id, nombre: v.nombre, precio: parseFloat(v.precio) })) : [],
+        variantes: formData.variantes.length > 0 ? formData.variantes.map(v => ({
+          id: v.id, nombre: v.nombre, precio: parseFloat(v.precio),
+          // Sólo si se tocó: sin el campo el backend conserva lo guardado (el club también se edita en Puntos).
+          ...(panelNuevo || puntosEditados.variantes || !v.id ? { puntosNecesarios: v.puntosNecesarios?.trim() ? parseInt(v.puntosNecesarios, 10) : null } : {}),
+        })) : [],
         variantesSecundarias: formData.variantesSecundarias.length > 0 ? formData.variantesSecundarias.map(v => ({ id: v.id, nombre: v.nombre, precio: parseFloat(v.precio) })) : [],
         tituloVariantesPrimarias: formData.tituloVariantesPrimarias.trim(),
         tituloVariantesSecundarias: formData.tituloVariantesSecundarias.trim(),
@@ -1104,7 +1128,7 @@ const Productos = () => {
                               )}
                               <span className="flex-1 text-sm font-medium text-zinc-950 dark:text-white truncate">{producto.nombre}</span>
                               {producto.esEjemplo && <EtiquetaEjemplo />}
-                              <span className="text-sm font-bold text-muted-foreground dark:text-zinc-400 shrink-0">{producto.soloCanjePuntos ? `${producto.puntosNecesarios ?? 0} pts · Sólo canje` : `$${parseFloat(producto.precio).toFixed(0)}`}</span>
+                              <span className="text-sm font-bold text-muted-foreground dark:text-zinc-400 shrink-0">{producto.soloCanjePuntos ? `${puntosCanjeTexto(producto)} · Sólo canje` : `$${parseFloat(producto.precio).toFixed(0)}`}</span>
                             </div>
                           ))}
                         </div>
@@ -1163,7 +1187,7 @@ const Productos = () => {
                                   <h3 className="text-xs font-semibold leading-tight pt-2 text-zinc-950 dark:text-white truncate pl-2">{producto.nombre}</h3>
                                   {producto.eventoSucursalId != null && <Badge variant="outline" className="ml-2 mt-1 text-[10px]">Sólo evento</Badge>}
                                   <p className="text-sm font-bold text-zinc-950 dark:text-white mt-1 pl-2 pb-2">
-                                    {producto.soloCanjePuntos ? `${producto.puntosNecesarios ?? 0} pts · Sólo canje` : `$${precioFinal.toFixed(0)}`}
+                                    {producto.soloCanjePuntos ? `${puntosCanjeTexto(producto)} · Sólo canje` : `$${precioFinal.toFixed(0)}`}
                                   </p>
                                 </div>
                               </>
@@ -1195,7 +1219,7 @@ const Productos = () => {
                                     "text-lg font-black",
                                     tieneDescuento ? "text-emerald-600 dark:text-emerald-400" : "text-[#FF7A00]"
                                   )}>
-                                    {producto.soloCanjePuntos ? `${producto.puntosNecesarios ?? 0} pts · Sólo canje` : `$${precioFinal.toFixed(0)}`}
+                                    {producto.soloCanjePuntos ? `${puntosCanjeTexto(producto)} · Sólo canje` : `$${precioFinal.toFixed(0)}`}
                                   </span>
                                   {tieneDescuento && (
                                     <span className="mb-0.5 text-[11px] font-semibold text-muted-foreground line-through opacity-70">
@@ -1311,7 +1335,7 @@ const Productos = () => {
                   <p className="text-sm text-muted-foreground dark:text-zinc-400 mt-1">{panelProducto.descripcion}</p>
                 )}
                 <p className="text-2xl font-bold text-zinc-950 dark:text-white mt-3">
-                  {panelProducto.soloCanjePuntos ? `${panelProducto.puntosNecesarios ?? 0} pts · Sólo canje` : `$${parseFloat(panelProducto.precio).toFixed(0)}`}
+                  {panelProducto.soloCanjePuntos ? `${puntosCanjeTexto(panelProducto)} · Sólo canje` : `$${parseFloat(panelProducto.precio).toFixed(0)}`}
                 </p>
               </div>
 
@@ -1975,6 +1999,34 @@ const Productos = () => {
                           className={panelInputClass}
                         />
                       </div>
+                      {formData.variantes.length > 0 && (
+                        <div className="space-y-2">
+                          <div>
+                            <Label className={panelLabelClass}>Costo en puntos por variante</Label>
+                            <p className="text-xs text-muted-foreground dark:text-zinc-500">Vacío: cuesta lo mismo que el producto. Con 0, esa variante no se canjea.</p>
+                          </div>
+                          {formData.variantes.map((variante, index) => (
+                            <div key={variante.id ?? `nueva-${index}`} className="flex items-center gap-3">
+                              <span className="min-w-0 flex-1 truncate text-sm text-zinc-900 dark:text-white">{variante.nombre || `Variante ${index + 1}`}</span>
+                              <Input
+                                type="number"
+                                min="0"
+                                step="1"
+                                aria-label={`Costo en puntos de ${variante.nombre || `la variante ${index + 1}`}`}
+                                value={variante.puntosNecesarios ?? ''}
+                                onChange={(e) => {
+                                  const nuevas = formData.variantes.map((v, i) => (i === index ? { ...v, puntosNecesarios: e.target.value } : v))
+                                  setFormData({ ...formData, variantes: nuevas })
+                                  setPuntosEditados(p => ({ ...p, variantes: true }))
+                                  markDirty()
+                                }}
+                                placeholder={formData.puntosNecesarios || '0'}
+                                className={cn(panelInputClass, "w-28")}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   )}
                 </>

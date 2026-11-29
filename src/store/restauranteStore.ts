@@ -49,7 +49,7 @@ interface Producto {
   agregados?: Array<{ id: number; nombre: string; precio: string; grupo?: number }>
   agregadosPrimarios?: Array<{ id: number; nombre: string; precio: string; grupo?: number }>
   agregadosSecundarios?: Array<{ id: number; nombre: string; precio: string; grupo?: number }>
-  variantes?: Array<{ id: number; nombre: string; precio: string }>
+  variantes?: Array<{ id: number; nombre: string; precio: string; puntosNecesarios?: number | null }>
   variantesSecundarias?: Array<{ id: number; nombre: string; precio: string }>
   tituloVariantesPrimarias?: string
   tituloVariantesSecundarias?: string

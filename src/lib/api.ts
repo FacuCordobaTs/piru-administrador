@@ -1422,7 +1422,7 @@ export const productosApi = {
       ingredienteIds?: number[]
       agregadoIds?: number[]
       agregadoIdsSecundarios?: number[]
-      variantes?: Array<{ id?: number; nombre: string; precio: number }>
+      variantes?: Array<{ id?: number; nombre: string; precio: number; puntosNecesarios?: number | null }>
       variantesSecundarias?: Array<{ id?: number; nombre: string; precio: number }>
       tituloVariantesPrimarias?: string
       tituloVariantesSecundarias?: string
@@ -1461,7 +1461,7 @@ export const productosApi = {
       ingredienteIds?: number[]
       agregadoIds?: number[]
       agregadoIdsSecundarios?: number[]
-      variantes?: Array<{ id?: number; nombre: string; precio: number }>
+      variantes?: Array<{ id?: number; nombre: string; precio: number; puntosNecesarios?: number | null }>
       variantesSecundarias?: Array<{ id?: number; nombre: string; precio: number }>
       tituloVariantesPrimarias?: string
       tituloVariantesSecundarias?: string
@@ -3525,24 +3525,45 @@ export interface UsuarioStaff {
 }
 
 /** WhatsApp del local vinculado como dispositivo (backend/src/routes/whatsapp-vinculado.ts). */
-export type EstadoWhatsappVinculado = {
+export type EstadoSesionVinculada = {
+  estado: 'desvinculado' | 'preparando' | 'esperando_qr' | 'conectado' | 'desconectado'
+  qr?: string
+  telefono?: string
+}
+
+/** Un número que se vincula aparte: 0 = el principal del local; N = la sucursal N con WhatsApp propio. */
+export type LineaWhatsappVinculado = EstadoSesionVinculada & {
+  sucursalId: number
+  nombre: string
+  /** El número al que la tienda manda esos pedidos, tal como está cargado. */
+  numero: string | null
+  /** Sucursales cuyos pedidos llegan a esta línea. */
+  sucursales: string[]
+  /** Quedó vinculada pero la sucursal ya no tiene WhatsApp propio: sólo se puede desvincular. */
+  huerfana: boolean
+}
+
+export type EstadoWhatsappVinculado = EstadoSesionVinculada & {
   /** false = el local tiene avisos automáticos: no aplica. */
   aplica: boolean
   /** false = el servicio no está configurado en este servidor. */
   disponible: boolean
-  estado: 'desvinculado' | 'preparando' | 'esperando_qr' | 'conectado' | 'desconectado'
-  qr?: string
-  telefono?: string
   limiteDiario: number
+  /** Backend anterior a las líneas por sucursal: no viene y la sesión de arriba es la única. */
+  lineas?: LineaWhatsappVinculado[]
 }
 
 export const whatsappVinculadoApi = {
   estado: (token: string) =>
     fetchApi<{ success: boolean; data: EstadoWhatsappVinculado }>('/whatsapp-vinculado', { headers: { Authorization: `Bearer ${token}` } }),
-  vincular: (token: string) =>
-    fetchApi<{ success: boolean; data: EstadoWhatsappVinculado }>('/whatsapp-vinculado/vincular', { method: 'POST', headers: { Authorization: `Bearer ${token}` } }),
-  desvincular: (token: string) =>
-    fetchApi<{ success: boolean; data: EstadoWhatsappVinculado }>('/whatsapp-vinculado/desvincular', { method: 'POST', headers: { Authorization: `Bearer ${token}` } }),
+  vincular: (token: string, sucursalId = 0) =>
+    fetchApi<{ success: boolean; data: EstadoWhatsappVinculado }>('/whatsapp-vinculado/vincular', {
+      method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({ sucursalId }),
+    }),
+  desvincular: (token: string, sucursalId = 0) =>
+    fetchApi<{ success: boolean; data: EstadoWhatsappVinculado }>('/whatsapp-vinculado/desvincular', {
+      method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({ sucursalId }),
+    }),
 }
 
 export const staffApi = {

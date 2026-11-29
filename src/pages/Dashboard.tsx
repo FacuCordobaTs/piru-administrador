@@ -23,7 +23,7 @@ import {
     Phone, ShoppingBag, CalendarDays, Tag, Settings,
     Receipt, Wallet, Zap, CreditCard, ChevronDown, ChevronUp, ChevronsUpDown, CheckCircle,
     MessageCircle, Store, Map as MapIcon, X, UserRound, UserCheck, UserX, List, ShoppingCart,
-    Copy, ExternalLink, MoreVertical, Armchair, Megaphone, WifiOff,
+    Copy, ExternalLink, MoreVertical, Armchair, Megaphone, WifiOff, PanelLeftClose, PanelLeftOpen,
 } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import {
@@ -105,6 +105,7 @@ interface ClienteContexto {
 }
 
 const STORAGE_SUCURSAL = 'sucursal_activa_id'
+const STORAGE_PEDIDOS_COLAPSADOS = 'piru_pos_pedidos_colapsados'
 
 const pedidoTipoLabel = (pedido: Pick<UnifiedPedido, 'tipo' | 'mesaNombre'>) =>
     pedido.tipo === 'delivery' ? 'Delivery' : pedido.tipo === 'mesa' ? (pedido.mesaNombre || 'Mesa') : 'Takeaway'
@@ -1135,6 +1136,16 @@ const Dashboard = ({ vistaPos = false }: { vistaPos?: boolean }) => {
     // Con el POS en su propia pantalla, Pedidos no ofrece alta (editar un pedido sigue abriendo la ventana).
     const { posEnPaginaAparte } = usePosConfig()
     const altaEnPedidos = !vistaPos && !posEnPaginaAparte
+    // En la pantalla Punto de venta la lista de pedidos se puede colapsar para darle todo el ancho al POS.
+    // Se recuerda en este dispositivo.
+    const [pedidosColapsados, setPedidosColapsadosState] = useState(() => {
+        try { return localStorage.getItem(STORAGE_PEDIDOS_COLAPSADOS) === '1' } catch { return false }
+    })
+    const setPedidosColapsados = (colapsados: boolean) => {
+        setPedidosColapsadosState(colapsados)
+        try { localStorage.setItem(STORAGE_PEDIDOS_COLAPSADOS, colapsados ? '1' : '0') } catch { /* noop */ }
+    }
+    const listaColapsada = posFijo && pedidosColapsados
     const [showPosMovil, setShowPosMovil] = useState(false)
     const [pedidoPosEditando, setPedidoPosEditando] = useState<PosEditablePedido | null>(null)
     // Evita que el borrador activo se vea mientras se carga un pedido existente
@@ -2921,11 +2932,35 @@ const Dashboard = ({ vistaPos = false }: { vistaPos?: boolean }) => {
 
                 {dashboardMode === 'orders' ? (
                     <>
+                        {/* Lista colapsada (pantalla Punto de venta): una franja con la cantidad y el botón para mostrarla. */}
+                        {listaColapsada && (
+                            <div className="hidden w-14 shrink-0 flex-col items-center gap-3 bg-[#FFFBF0] py-3 dark:bg-background lg:flex lg:rounded-2xl">
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-9 w-9 p-0"
+                                    aria-label="Mostrar pedidos"
+                                    title="Mostrar pedidos"
+                                    onClick={() => setPedidosColapsados(false)}
+                                >
+                                    <PanelLeftOpen className="h-4 w-4" />
+                                </Button>
+                                <button
+                                    type="button"
+                                    onClick={() => setPedidosColapsados(false)}
+                                    className="flex flex-col items-center gap-2 text-xs font-bold text-muted-foreground hover:text-foreground"
+                                >
+                                    <Badge className="bg-[#FF7A00] hover:bg-[#FF7A00] text-white rounded-full px-2 py-0">{activeOrdersListado.length}</Badge>
+                                    <span className="[writing-mode:vertical-rl] rotate-180">Pedidos</span>
+                                </button>
+                            </div>
+                        )}
                         {/* ── PANEL IZQUIERDO: LISTA COMPACTA DE PEDIDOS ── */}
                         <div className={cn(
                             "min-h-0 w-full flex-col shrink-0 bg-[#FFFBF0] dark:bg-background lg:rounded-2xl lg:overflow-hidden",
                             vistaPos ? 'lg:w-[300px] xl:w-[340px] 2xl:w-[380px]' : cn(posActivo && altaEnPedidos && 'mt-14', 'lg:w-[400px] xl:w-[520px] 2xl:w-[600px]'),
                             mobileView === 'orders' ? 'flex' : 'hidden lg:flex',
+                            listaColapsada && 'lg:hidden',
                         )}>
                             <div className="p-3 flex items-center justify-between bg-[#FFFBF0]/95 dark:bg-background/95 backdrop-blur">
                                 {posActivo && mesasActivo ? (
@@ -2956,6 +2991,19 @@ const Dashboard = ({ vistaPos = false }: { vistaPos?: boolean }) => {
                                         <Badge className="bg-[#FF7A00] hover:bg-[#FF7A00] text-white rounded-full px-2 py-0">{activeOrdersListado.length}</Badge>
                                     </div>
                                 )}
+                                <div className="flex items-center gap-1.5">
+                                {posFijo && (
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        className="h-8 w-8 p-0"
+                                        aria-label="Ocultar pedidos"
+                                        title="Ocultar pedidos"
+                                        onClick={() => setPedidosColapsados(true)}
+                                    >
+                                        <PanelLeftClose className="h-4 w-4" />
+                                    </Button>
+                                )}
                                 <DropdownMenu>
                                     <DropdownMenuTrigger asChild>
                                         <Button variant="outline" size="sm" className="h-8 w-8 p-0" aria-label="Opciones de pedidos">
@@ -2983,6 +3031,7 @@ const Dashboard = ({ vistaPos = false }: { vistaPos?: boolean }) => {
                                         ) : null}
                                     </DropdownMenuContent>
                                 </DropdownMenu>
+                                </div>
                             </div>
 
                             <div className="flex-1 overflow-y-auto p-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">

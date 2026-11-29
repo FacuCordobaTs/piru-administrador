@@ -50,6 +50,8 @@ async function preparar(page: Page, opciones: { mesas?: boolean; pedidos?: numbe
             if (mesas) modulos.push({ codigo: 'mesas', estado: 'activo', activoAhora: true })
             return route.fulfill({ json: { success: true, data: [{ modulos }] } })
         }
+        // Sin plan de tienda: el local se comporta como uno de siempre (el menú no muestra "Tu plan").
+        if (path.includes('/planes-tienda')) return route.fulfill({ json: { success: true, data: null } })
         if (path.endsWith('/mi-suscripcion')) return route.fulfill({ json: { success: true, data: { estado: 'activa' } } })
         if (path.endsWith('/pedido-unificado/list-dia')) {
             const data = Array.from({ length: pedidos }, (_, i) => pedidoActivo(900 - i, i % 2 ? 'takeaway' : 'delivery', 4 + i * 7))

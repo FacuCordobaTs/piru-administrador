@@ -8,6 +8,7 @@ import { FiltrosClientesDialog } from "../components/FiltrosClientes";
 import { Paginacion } from "../components/Paginacion";
 import { FichaDelCliente } from "../components/clientes/FichaDelCliente";
 import { IndicadoresBase } from "../components/clientes/IndicadoresBase";
+import { PedidosSinDespachar } from "../components/clientes/PedidosSinDespachar";
 import { TablaClientes } from "../components/clientes/TablaClientes";
 import { datosLocal } from "../lib/api";
 import { useDatos } from "../lib/useDatos";
@@ -106,6 +107,13 @@ function ClientesContenido() {
           club={club.data ?? null}
         />
       )}
+      <PedidosSinDespachar
+        restauranteId={l.restauranteId}
+        onDespachados={() => {
+          d.recargar();
+          club.recargar();
+        }}
+      />
       <div className="mb-3 flex gap-3">
         <label className="relative min-w-0 flex-1">
           <span className="sr-only">Buscar</span>
