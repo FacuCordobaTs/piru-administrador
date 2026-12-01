@@ -1,22 +1,24 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { useRestauranteStore } from '@/store/restauranteStore'
 import { AjusteRow } from '../components/AjusteRow'
 import { AjusteEditor } from '../components/AjusteEditor'
 import { AjusteInput } from '../components/AjusteInput'
 import { esAndroid, pedirExcepcionDeBateria } from '@/utils/piruAndroid'
-import { DireccionField, SucursalJustInTime, WhatsappPedidosField } from './general/campos'
+import { WhatsappPedidosField } from './general/campos'
 
-type EditorId = 'whatsapp' | 'nombre' | 'direccion' | null
+type EditorId = 'whatsapp' | 'nombre' | null
 
 /**
- * Tu negocio: el WhatsApp donde llegan los pedidos, el nombre y la dirección. Cada dato es una
- * fila con su «Cambiar», como los de Cuenta. El costo de envío vive en Entregas y zonas, junto con
- * el resto de lo que decide cuánto se cobra por llevar un pedido.
+ * Tu negocio: el WhatsApp donde llegan los pedidos y el nombre. Cada dato es una fila con su
+ * «Cambiar», como los de Cuenta. La dirección del local y el envío viven en Entregas y zonas: la
+ * fila de dirección de acá sólo la muestra y lleva ahí.
  */
 export default function General() {
   const restaurante = useRestauranteStore((s) => s.restaurante)
   const [editor, setEditor] = useState<EditorId>(null)
+  const navigate = useNavigate()
   const cerrar = (o: boolean) => !o && setEditor(null)
 
   const telefono = restaurante?.telefono?.trim()
@@ -49,7 +51,8 @@ export default function General() {
           titulo="Dirección del local"
           oracion={direccion || 'Sin dirección cargada'}
           estado={direccion ? 'configurado' : 'sin-configurar'}
-          onAccion={() => setEditor('direccion')}
+          accionLabel="Ver en Entregas"
+          onAccion={() => navigate('/dashboard/entregas')}
         />
         {esAndroid() && <AjusteBateriaAndroid />}
       </div>
@@ -69,17 +72,6 @@ export default function General() {
         descripcion="Se guarda solo al salir del campo."
       >
         <AjusteInput campo="nombre" label="Nombre del local" placeholder="Ej: Burger Bros" />
-      </AjusteEditor>
-      <AjusteEditor
-        open={editor === 'direccion'}
-        onOpenChange={cerrar}
-        titulo="Dirección del local"
-        descripcion="Se guarda sola al elegir la dirección o salir del campo."
-      >
-        <div className="space-y-5">
-          <DireccionField />
-          <SucursalJustInTime />
-        </div>
       </AjusteEditor>
     </section>
   )
