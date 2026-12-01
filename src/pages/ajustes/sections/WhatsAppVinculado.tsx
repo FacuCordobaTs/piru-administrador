@@ -132,7 +132,7 @@ export default function WhatsAppVinculado() {
           <li className="flex gap-3">
             <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />
             <span>
-              <b>Mandar solas las tandas de recompra</b>, con la foto del producto, desde tu mismo número. Salen de a una, con pausas y como mucho{' '}
+              <b>Mandar solas las tandas de recompra</b>, con la foto del producto, desde tu mismo número. Salen de a una, repartidas durante el día y como mucho{' '}
               {estado?.limiteDiario ?? 30} por día{varias ? ' por cada número' : ''}, para cuidar tu WhatsApp.
             </span>
           </li>

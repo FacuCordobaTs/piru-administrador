@@ -249,12 +249,12 @@ export function TandaDetalle({
             ) : data.vinculado.automatico ? (
               <>
                 <b>Saliendo sola desde tu WhatsApp.</b> Hoy van <b className="tabular-nums">{data.vinculado.enviadosHoy}</b> de{" "}
-                {data.vinculado.limiteDiario}; lo que no entre hoy sale mañana. Podés cerrar esta pantalla.
+                {data.vinculado.limiteDiario}, repartidos durante el día; lo que no entre hoy sale mañana. Podés cerrar esta pantalla.
               </>
             ) : (
               <>
-                Puede salir sola desde tu WhatsApp vinculado, con foto del producto: hasta {data.vinculado.limiteDiario} por día y
-                con pausas, para cuidar tu número.
+                Puede salir sola desde tu WhatsApp vinculado, con foto del producto: hasta {data.vinculado.limiteDiario} por día,
+                repartidos entre las 9 y las 22, para cuidar tu número.
                 {data.vinculado.enviadosHoy > 0 ? ` Hoy ya salieron ${data.vinculado.enviadosHoy}.` : ""}
               </>
             )}
