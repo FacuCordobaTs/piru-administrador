@@ -1,11 +1,11 @@
 {
-    "version": "3.4.11",
-    "notes": "Nueva versión 3.4.11",
-    "pub_date": "2026-11-23T19:52:26.689Z",
+    "version": "3.4.12",
+    "notes": "Nueva versión 3.4.12",
+    "pub_date": "2026-11-29T19:59:21.000Z",
     "platforms": {
         "windows-x86_64": {
-            "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRY2ZEV3RxZU5hNXo5bUFDUmZDVzNDVEhaMFVNMTRTVDhrWE1xanV0MkpGbXVKMlVaVWlOcm1FOHpzdzZhVUxMRmRzUi82WjZndkRWR0FRaXdvN1ZpaDhlMzJiWW92OEFFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1NDYzMTc3CWZpbGU6cGlydV8zLjQuMTFfeDY0LXNldHVwLmV4ZQp3YTB5Tlh5TjRWTndtT1VWQzRIYlUwMXVtQUZhWWp2c2kwbDVuZ3ZpSlVIY1owdkpoUklOV0w5WFdNTGwrTFZpeHhxek5tTXFVcU55UCs4YmltcHZBdz09Cg==",
-            "url": "https://api.piru.app/public/updates/piru_3.4.11_x64-setup.exe"
+            "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRY2ZEV3RxZU5hNTZ0SzZoc2IrQTQzZkdsdHpyb2ZNMi9DZ3BHRHUwSzVFVllNUXhKNXFIcno5VFdJT2dsMHRmZ3NFb0wrUG5xdzA0R0F4L08yQ1k5WkQvaUlRbFNYVlFVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTgyMjU2CWZpbGU6cGlydV8zLjQuMTJfeDY0LXNldHVwLmV4ZQp4UDRCRjdMR0pGZXNlem9ScVk1UFJDV2ZNeGVPSFBzRlZhczRjc3Bra2duNG1QRE1nb3ErV09iYWxIdHFZRW1LQ0kzZHdrSEFpL2tCRzBicUNhUm1DQT09Cg==",
+            "url": "https://api.piru.app/public/updates/piru_3.4.12_x64-setup.exe"
         }
     }
 }
