@@ -22,7 +22,7 @@ import {
     User, ArrowLeft, Printer, Truck, MapPin,
     Phone, ShoppingBag, CalendarDays, Tag, Settings,
     Receipt, Wallet, Zap, CreditCard, ChevronDown, ChevronUp, ChevronsUpDown, CheckCircle,
-    MessageCircle, Store, Map as MapIcon, X, UserRound, UserCheck, UserX, List, ShoppingCart,
+    MessageCircle, MessageCircleOff, Store, Map as MapIcon, X, UserRound, UserCheck, UserX, List, ShoppingCart,
     Copy, ExternalLink, MoreVertical, Armchair, Megaphone, WifiOff, PanelLeftClose, PanelLeftOpen,
 } from 'lucide-react'
 import { useNavigate } from 'react-router'
@@ -80,6 +80,23 @@ interface DeliveryItem {
 }
 type PedidoTipo = 'delivery' | 'takeaway' | 'mesa'
 
+/**
+ * Si el mensaje del pedido («Pedido #N») llegó al WhatsApp vinculado de su sucursal. Sólo se ve en
+ * pedidos de la tienda cuyo WhatsApp está vinculado (null = no se puede saber, no se muestra nada).
+ */
+function WhatsappPedidoBadge({ llego }: { llego?: boolean | null }) {
+    if (llego == null) return null
+    return llego ? (
+        <Badge variant="outline" title="El mensaje del pedido llegó a tu WhatsApp" className="text-[9px] px-1 py-0 h-4 border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 flex items-center gap-0.5">
+            <MessageCircle className="h-2.5 w-2.5 shrink-0" />WhatsApp
+        </Badge>
+    ) : (
+        <Badge variant="outline" title="El mensaje del pedido no llegó a tu WhatsApp" className="text-[9px] px-1 py-0 h-4 border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400 flex items-center gap-0.5">
+            <MessageCircleOff className="h-2.5 w-2.5 shrink-0" />Sin WhatsApp
+        </Badge>
+    )
+}
+
 interface UnifiedPedido {
     id: number; tipo: PedidoTipo; estado: string; total: string; createdAt: string;
     nombreCliente: string | null; telefono: string | null; direccion?: string | null; notas?: string | null;
@@ -93,6 +110,8 @@ interface UnifiedPedido {
     grupal?: boolean | null; creadoPorIa?: boolean | null; anotadoManualmente?: boolean | null;
     mesaLocalId?: number | null; mesaNombre?: string | null; consumoEnLocal?: boolean | null;
     campanaId?: number | null; campanaNombre?: string | null; campanaSlug?: string | null;
+    /** WhatsApp vinculado: llegó el mensaje del pedido (true), no llegó (false) o no se puede saber (null). */
+    whatsappLlego?: boolean | null; whatsappConfirmadoAt?: string | null;
     version?: number; editable?: boolean; motivosNoEditable?: string[];
 }
 interface TurnoCajaDashboard { id: number; aperturaAt: string; cierreAt: string | null; abierto: boolean }
@@ -3096,6 +3115,7 @@ const Dashboard = ({ vistaPos = false }: { vistaPos?: boolean }) => {
                                                                         <ShoppingCart className="h-2.5 w-2.5 shrink-0" />Manual
                                                                     </Badge>
                                                                 )}
+                                                                <WhatsappPedidoBadge llego={pedido.whatsappLlego} />
                                                                 {!esPlanBasico && !pedido.pagado && (
                                                                     <Badge className="bg-muted text-muted-foreground text-[9px] px-1 border border-border hover:bg-muted/80">Pendiente</Badge>
                                                                 )}
@@ -3336,6 +3356,19 @@ const Dashboard = ({ vistaPos = false }: { vistaPos?: boolean }) => {
                                                             </p>
                                                         )
                                                     })()}
+                                                    {selectedUnifiedPedido.whatsappLlego === true && (
+                                                        <p className="flex items-center justify-start gap-2 text-sm font-medium text-emerald-700 dark:text-emerald-400">
+                                                            <MessageCircle className="h-3.5 w-3.5 shrink-0" />
+                                                            Llegó a tu WhatsApp
+                                                            {selectedUnifiedPedido.whatsappConfirmadoAt && <span className="opacity-70">· {formatPedidoTime(selectedUnifiedPedido.whatsappConfirmadoAt)}</span>}
+                                                        </p>
+                                                    )}
+                                                    {selectedUnifiedPedido.whatsappLlego === false && (
+                                                        <p className="flex items-center justify-start gap-2 text-sm font-medium text-amber-700 dark:text-amber-400">
+                                                            <MessageCircleOff className="h-3.5 w-3.5 shrink-0" />
+                                                            No llegó a tu WhatsApp
+                                                        </p>
+                                                    )}
                                                     {selectedUnifiedPedido.campanaNombre && (
                                                         <p className="flex items-center justify-start gap-2 text-sm font-semibold text-[#FF7A00]">
                                                             <Megaphone className="h-3.5 w-3.5 shrink-0" />

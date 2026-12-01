@@ -15,8 +15,9 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 
 /**
  * WhatsApp del local vinculado como dispositivo (como WhatsApp Web). Sólo para locales sin avisos
- * automáticos. Sirve para dos cosas: confirmar que el cliente mandó su pedido (y tomar su número
- * sin pedírselo en el checkout) y mandar solas las tandas de recompra con un tope diario.
+ * automáticos. Sirve para mandar solas las tandas de recompra (y el piloto automático) con un tope
+ * diario, y para marcar en el panel qué pedidos llegaron por WhatsApp. El checkout sin celular está
+ * apagado por defecto y no se muestra (`checkoutSinCelular` en el backend).
  *
  * Con sucursales, cada número al que la tienda manda pedidos (el del local y el de cada sucursal con
  * WhatsApp propio) se vincula aparte: una tarjeta por línea.
@@ -124,16 +125,16 @@ export default function WhatsAppVinculado() {
           <li className="flex gap-3">
             <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />
             <span>
-              <b>Confirmar pedidos sin pedir el celular.</b> Cuando el cliente te manda el mensaje del pedido («Pedido #123»), lo marcamos como recibido y
-              guardamos su número. Así la tienda no le pregunta el celular en el checkout.
-              {varias && ' Con sucursales, eso pasa sólo en las que tienen su WhatsApp vinculado; en las demás la tienda lo sigue pidiendo.'}
+              <b>Mandar solas las tandas de recompra</b>, con la foto del producto, desde tu mismo número. Salen de a una, repartidas durante el día y como mucho{' '}
+              {estado?.limiteDiario ?? 30} por día{varias ? ' por cada número' : ''}, para cuidar tu WhatsApp.
             </span>
           </li>
           <li className="flex gap-3">
             <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />
             <span>
-              <b>Mandar solas las tandas de recompra</b>, con la foto del producto, desde tu mismo número. Salen de a una, repartidas durante el día y como mucho{' '}
-              {estado?.limiteDiario ?? 30} por día{varias ? ' por cada número' : ''}, para cuidar tu WhatsApp.
+              <b>Ver qué pedidos te llegaron por WhatsApp.</b> Cuando el cliente te manda el mensaje del pedido («Pedido #123»), lo
+              marcamos en tus pedidos; si no llega, también lo ves.
+              {varias && ' Con sucursales, sólo en las que tienen su WhatsApp vinculado.'}
             </span>
           </li>
           <li className="flex gap-3">
@@ -150,7 +151,7 @@ export default function WhatsAppVinculado() {
         open={confirmarDesvincular != null}
         onOpenChange={(abierto) => { if (!abierto) setConfirmarDesvincular(null) }}
         titulo={varias && confirmarDesvincular ? `¿Desvincular el WhatsApp de ${confirmarDesvincular.nombre}?` : '¿Desvincular tu WhatsApp?'}
-        descripcion="La tienda vuelve a pedirle el celular al cliente y las tandas que estaban saliendo solas desde ese número se frenan. Podés vincularlo de nuevo cuando quieras."
+        descripcion="Las tandas y el piloto automático que estaban saliendo solos desde ese número se frenan, y sus pedidos dejan de marcarse. Podés vincularlo de nuevo cuando quieras."
         confirmLabel="Desvincular"
         destructivo
         onConfirm={() => { if (confirmarDesvincular) void desvincular(confirmarDesvincular.sucursalId) }}

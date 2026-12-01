@@ -325,6 +325,23 @@ const tandaEjemplo = {
   ],
 };
 
+/** Fechas `YYYY-MM-DD` desde hoy (Argentina), para armar calendarios del piloto automático. */
+const diaDesdeHoy = (n: number) => new Date(Date.parse(`${today}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+
+/** Un piloto automático de 20 por día, 7 días, en su cuarto día. */
+const pilotoEnMarcha = (estado: "activa" | "pausada" | "terminada" = "activa", conectado = true) => {
+  const enviados = [20, 20, 17, 9];
+  const calendario = Array.from({ length: 7 }, (_, i) => {
+    const momento = i < 3 ? "pasado" : i === 3 ? "hoy" : "futuro";
+    return { fecha: diaDesdeHoy(i - 3), momento, enviados: enviados[i] ?? 0, total: i <= 3 ? 20 : 0 };
+  });
+  return {
+    id: 7, estado, porDia: 20, dias: 7, presupuestoPorDia: 6000, inicio: diaDesdeHoy(-3), fin: diaDesdeHoy(3),
+    envio: { alcance: "todo", sucursalId: null, nombre: "Brasa", numero: "+54 9 341 555 0000" },
+    conectado, calendario, enviados: 66, pendientes: 11, volvieron: 8, ventas: 164000, tandas: [44, 43, 42, 41],
+  };
+};
+
 async function mock(
   page: Page,
   opciones: {
@@ -344,6 +361,10 @@ async function mock(
     sucursales?: boolean;
     /** Pedidos viejos que nunca pasaron por "Despachar". */
     sinDespachar?: number;
+    /** El WhatsApp del local (o de cada sucursal con número) está vinculado; "centro": sólo esa sucursal. */
+    vinculado?: boolean | "centro";
+    /** Ya hay un piloto automático. */
+    piloto?: ReturnType<typeof pilotoEnMarcha>;
   } = {},
 ) {
   const envio = opciones.envio ?? { puedeEnviar: true, motivo: null };
@@ -363,6 +384,9 @@ async function mock(
   let sinDespachar = opciones.sinDespachar ?? 0;
   let cuponesVivos = cupones.map((c) => ({ ...c }));
   let tandas: typeof tandaEjemplo[] = opciones.conTandas ? [tandaEjemplo] : [];
+  let pilotos: ReturnType<typeof pilotoEnMarcha>[] = opciones.piloto ? [opciones.piloto] : [];
+  const vinculado = opciones.vinculado === true;
+  const vinculadoCentro = opciones.vinculado === true || opciones.vinculado === "centro";
   let campanasVivas: (typeof campana | typeof maestra | typeof reel)[] =
     opciones.variasCampanas ? [campana, maestra, reel].map((c) => ({ ...c })) : [campana];
   const resumen = opciones.variasCampanas
@@ -392,9 +416,9 @@ async function mock(
     if (path === "/recompra-tandas/preparacion")
       return fulfill(envelope(opciones.sucursales ? {
         puntos: [
-          { clave: "sucursal:1", alcance: "sucursal", sucursalId: 1, nombre: "Centro", numero: "341 555 1111", canal: "manual", motivo: null,
+          { clave: "sucursal:1", alcance: "sucursal", sucursalId: 1, nombre: "Centro", numero: "341 555 1111", canal: "manual", motivo: null, vinculado: vinculadoCentro,
             preparacion: { elegibles: 9, recomendado: 5, maximo: 9, presupuestoSugerido: 4000, ticketPromedio: 20000 } },
-          { clave: "sucursal:2", alcance: "sucursal", sucursalId: 2, nombre: "Fisherton", numero: "341 555 2222", canal: "manual", motivo: null,
+          { clave: "sucursal:2", alcance: "sucursal", sucursalId: 2, nombre: "Fisherton", numero: "341 555 2222", canal: "manual", motivo: null, vinculado,
             preparacion: { elegibles: 4, recomendado: 4, maximo: 4, presupuestoSugerido: 3000, ticketPromedio: 19000 } },
           { clave: "sucursal:3", alcance: "sucursal", sucursalId: 3, nombre: "Funes", numero: null, canal: "manual", motivo: "sin_numero", preparacion: null },
         ],
@@ -402,11 +426,28 @@ async function mock(
       } : {
         puntos: [{
           clave: "todo:local", alcance: "todo", sucursalId: null, nombre: "Brasa", numero: "+54 9 341 555 0000",
-          canal: opciones.mensajesMarketing != null ? "api" : "manual", motivo: null,
+          canal: opciones.mensajesMarketing != null ? "api" : "manual", motivo: null, vinculado,
           preparacion: { elegibles: 18, recomendado: 6, maximo: 18, presupuestoSugerido: 9000, ticketPromedio: 21000 },
         }],
         requiereSeleccion: false, conPuntos: false, localNombre: "Brasa", tieneTienda: true,
       }));
+    if (path === "/recompra-tandas/automaticas" && req.method() === "POST") {
+      const b = req.postDataJSON();
+      const calendario = Array.from({ length: b.dias }, (_, i) => ({ fecha: diaDesdeHoy(i), momento: i === 0 ? "hoy" : "futuro", enviados: 0, total: i === 0 ? b.porDia : 0 }));
+      pilotos = [{
+        ...pilotoEnMarcha(), id: 8, porDia: b.porDia,
+        envio: { alcance: b.alcance, sucursalId: b.sucursalId, nombre: b.sucursalId === 1 ? "Centro" : b.sucursalId === 2 ? "Fisherton" : "Brasa", numero: null }, dias: b.dias, presupuestoPorDia: b.presupuestoPorDia, inicio: diaDesdeHoy(0),
+        fin: diaDesdeHoy(b.dias - 1), calendario, enviados: 0, pendientes: b.porDia, volvieron: 0, ventas: 0, tandas: [50],
+      }, ...pilotos];
+      return fulfill(envelope(pilotos), 201);
+    }
+    if (path === "/recompra-tandas/automaticas") return fulfill(envelope(pilotos));
+    const accionPiloto = path.match(/^\/recompra-tandas\/automaticas\/(\d+)\/(pausar|reanudar|terminar)$/);
+    if (accionPiloto) {
+      const estado = ({ pausar: "pausada", reanudar: "activa", terminar: "terminada" } as const)[accionPiloto[2] as "pausar"];
+      pilotos = pilotos.map((p) => (p.id === Number(accionPiloto[1]) ? { ...p, estado } : p));
+      return fulfill(envelope(pilotos));
+    }
     if (path === "/recompra-tandas/mensajes")
       return fulfill(envelope({
         disponibles: opciones.mensajesMarketing ?? 0,
@@ -1115,4 +1156,120 @@ test("las tabs aparecen según los módulos activos", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Recompra" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Días flojos" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Puntos" })).toBeVisible();
+});
+
+test("el piloto automático se activa eligiendo un ritmo y muestra el calendario", async ({ page }) => {
+  const m = await mock(page, { vinculado: true });
+  await ir(page, "/dashboard/marketing/recompra");
+  await page.getByRole("button", { name: "Activar piloto automático" }).click();
+  await expect(page.getByRole("heading", { name: "Elegí el ritmo" })).toBeVisible();
+  // Por defecto, 20 por día durante una semana: 7 casilleros.
+  await expect(page.getByRole("radio", { name: "20 por día durante 1 semana" })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("list", { name: "Días del plan" }).getByRole("listitem")).toHaveCount(7);
+  await page.getByRole("radio", { name: "10 por día durante 2 semanas" }).click();
+  await expect(page.getByRole("list", { name: "Días del plan" }).getByRole("listitem")).toHaveCount(14);
+  await expect(page.getByText("140", { exact: true })).toBeVisible();
+  await page.screenshot({ path: "node_modules/.cache/marketing-results/piloto-ritmo.png" });
+  await page.getByRole("radio", { name: "A tu medida" }).click();
+  await page.getByRole("button", { name: "Más por día" }).click();
+  await page.getByRole("button", { name: "Menos días" }).click();
+  await expect(page.getByRole("list", { name: "Días del plan" }).getByRole("listitem")).toHaveCount(13);
+  await page.screenshot({ path: "node_modules/.cache/marketing-results/piloto-medida.png" });
+  await page.getByRole("button", { name: "Seguir" }).click();
+  await expect(page.getByRole("heading", { name: /¿Cuánto por día/ })).toBeVisible();
+  await page.getByRole("button", { name: /sugerido/ }).click();
+  await page.screenshot({ path: "node_modules/.cache/marketing-results/piloto-beneficios.png" });
+  await page.getByRole("button", { name: "Activar piloto automático" }).click();
+  await expect(page.getByRole("article", { name: "Piloto automático" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Días del piloto automático" }).getByRole("listitem")).toHaveCount(13);
+  // 9000 sugeridos para 6 → 1500 por mensaje → 11 por día = 16.500, redondeado a 16.500.
+  expect(m.posts.find((p) => p.path === "/recompra-tandas/automaticas")?.body).toEqual({
+    porDia: 11, dias: 13, presupuestoPorDia: 16500, alcance: "todo", sucursalId: null,
+  });
+  await page.screenshot({ path: "node_modules/.cache/marketing-results/piloto-recien.png" });
+});
+
+test("el piloto automático en marcha se ve en un calendario y se pausa o termina", async ({ page }) => {
+  const m = await mock(page, { vinculado: true, conTandas: true, piloto: pilotoEnMarcha() });
+  await ir(page, "/dashboard/marketing/recompra");
+  const tarjeta = page.getByRole("article", { name: "Piloto automático" });
+  await expect(tarjeta.getByText("Activo")).toBeVisible();
+  await expect(tarjeta.getByText("66")).toBeVisible();
+  await expect(tarjeta.getByRole("listitem")).toHaveCount(7);
+  await page.screenshot({ path: "node_modules/.cache/marketing-results/piloto-en-marcha.png", fullPage: true });
+  await tarjeta.getByRole("button", { name: "Pausar" }).click();
+  await expect(tarjeta.getByText("En pausa")).toBeVisible();
+  expect(m.posts.some((p) => p.path === "/recompra-tandas/automaticas/7/pausar")).toBe(true);
+  await tarjeta.getByRole("button", { name: "Terminar" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Terminar" }).click();
+  await expect(tarjeta.getByText("Terminado")).toBeVisible();
+  // Terminado, vuelve a ofrecer activar uno nuevo.
+  await expect(page.getByRole("button", { name: /Piloto automático.*Activar/ })).toBeVisible();
+});
+
+test("con el WhatsApp desconectado, el piloto automático lleva a vincularlo", async ({ page }) => {
+  await mock(page, { vinculado: true, piloto: pilotoEnMarcha("activa", false) });
+  await ir(page, "/dashboard/marketing/recompra");
+  await expect(page.getByText("WhatsApp desconectado")).toBeVisible();
+  await expect(page.getByRole("link", { name: /Volvé a vincular tu WhatsApp/ })).toHaveAttribute("href", "/dashboard/ajustes/whatsapp-local");
+  await page.screenshot({ path: "node_modules/.cache/marketing-results/piloto-desconectado.png" });
+});
+
+test("sin WhatsApp vinculado, Recompra invita a vincularlo para el piloto automático", async ({ page }) => {
+  await mock(page);
+  await ir(page, "/dashboard/marketing/recompra");
+  await expect(page.getByRole("button", { name: "Armar una tanda de mensajes" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Piloto automático.*Vincular/ })).toHaveAttribute("href", "/dashboard/ajustes/whatsapp-local");
+});
+
+test("con sucursales, el piloto automático pregunta desde qué WhatsApp", async ({ page }) => {
+  const m = await mock(page, { vinculado: true, sucursales: true });
+  await ir(page, "/dashboard/marketing/recompra");
+  await page.getByRole("button", { name: "Activar piloto automático" }).click();
+  await expect(page.getByRole("heading", { name: "¿Desde qué WhatsApp?" })).toBeVisible();
+  // Funes no tiene número: no aparece.
+  await expect(page.getByRole("list", { name: "Números vinculados" }).getByRole("button")).toHaveCount(2);
+  await page.getByRole("button", { name: /Fisherton/ }).click();
+  await expect(page.getByText("Desde Fisherton")).toBeVisible();
+  await page.getByRole("button", { name: "Seguir" }).click();
+  await page.getByRole("button", { name: "Sin beneficios" }).click();
+  await page.getByRole("button", { name: "Activar piloto automático" }).click();
+  await expect(page.getByRole("article", { name: "Piloto automático" })).toBeVisible();
+  expect(m.posts.find((p) => p.path === "/recompra-tandas/automaticas")?.body).toEqual({
+    porDia: 20, dias: 7, presupuestoPorDia: 0, alcance: "sucursal", sucursalId: 2,
+  });
+});
+
+test("en el celular, el piloto automático no desborda", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mock(page, { vinculado: true, piloto: pilotoEnMarcha() });
+  await ir(page, "/dashboard/marketing/recompra");
+  await expect(page.getByRole("article", { name: "Piloto automático" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: "node_modules/.cache/marketing-results/piloto-390.png", fullPage: true });
+});
+
+test("en el celular, elegir el ritmo no desborda", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mock(page, { vinculado: true });
+  await ir(page, "/dashboard/marketing/recompra");
+  await page.getByRole("button", { name: "Activar piloto automático" }).click();
+  await page.getByRole("radio", { name: "10 por día durante 2 semanas" }).click();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: "node_modules/.cache/marketing-results/piloto-ritmo-390.png", fullPage: true });
+});
+
+test("con dos sucursales y sólo una vinculada, el piloto automático sale desde esa y la otra invita a vincularse", async ({ page }) => {
+  const m = await mock(page, { vinculado: "centro", sucursales: true });
+  await ir(page, "/dashboard/marketing/recompra");
+  await page.getByRole("button", { name: "Activar piloto automático" }).click();
+  // Un solo número vinculado: no pregunta desde cuál.
+  await expect(page.getByRole("heading", { name: "Elegí el ritmo" })).toBeVisible();
+  await page.getByRole("button", { name: "Seguir" }).click();
+  await page.getByRole("button", { name: "Activar piloto automático" }).click();
+  await expect(page.getByRole("article", { name: "Piloto automático" })).toBeVisible();
+  expect(m.posts.find((p) => p.path === "/recompra-tandas/automaticas")?.body).toMatchObject({ alcance: "sucursal", sucursalId: 1 });
+  // Con Centro en marcha, la invitación lleva a vincular Fisherton.
+  await expect(page.getByRole("link", { name: /Vinculá el WhatsApp de Fisherton/ })).toHaveAttribute("href", "/dashboard/ajustes/whatsapp-local");
+  await page.screenshot({ path: "node_modules/.cache/marketing-results/piloto-una-sucursal.png", fullPage: true });
 });

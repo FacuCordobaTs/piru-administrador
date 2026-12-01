@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router";
-import { ArrowRight, Plus, ShoppingBag, Sparkles } from "lucide-react";
+import { ArrowRight, Plus, ShoppingBag, Sparkles, Zap } from "lucide-react";
 import { useLocal } from "../components/Layout";
 import { BloqueoModulo, useModulo } from "../components/Modulo";
 import { SkeletonPantalla } from "../components/SkeletonPantalla";
@@ -8,13 +8,16 @@ import { Button, Estado, cn } from "../components/ui";
 import { ArmarTanda } from "../components/escenas/ArmarTanda";
 import { NuevaTanda } from "../components/tandas/NuevaTanda";
 import { TandaDetalle } from "../components/tandas/TandaDetalle";
+import { ActivarPiloto, InvitacionPiloto, TarjetaPiloto } from "../components/tandas/PilotoAutomatico";
 import { useDatos } from "../lib/useDatos";
 import { pesos } from "../lib/formato";
 import {
   elegiblesTotales,
   fechaTanda,
   puntosDisponibles,
+  puntosVinculados,
   tandasApi,
+  type Piloto,
   type PreparacionTandas,
   type ResumenTanda,
   type Tanda,
@@ -35,15 +38,20 @@ function RecompraContenido() {
   const [params, setParams] = useSearchParams();
   const tandaId = Number(params.get("tanda")) || null;
   const [nueva, setNueva] = useState(false);
+  const [activando, setActivando] = useState(false);
   const [recien, setRecien] = useState<Tanda | null>(null);
+  // Lo último que devolvió una acción del piloto automático, hasta la próxima carga.
+  const [pilotosAhora, setPilotosAhora] = useState<Piloto[] | null>(null);
   const { data, error, loading, recargar } = useDatos(
     async () => {
-      const [tandas, prep] = await Promise.all([tandasApi.listar(), tandasApi.preparacion()]);
-      return { tandas, prep };
+      const [tandas, prep, pilotos] = await Promise.all([tandasApi.listar(), tandasApi.preparacion(), tandasApi.automaticas()]);
+      setPilotosAhora(null);
+      return { tandas, prep, pilotos };
     },
-    [tandaId, nueva],
+    [tandaId, nueva, activando],
     { conservar: true },
   );
+  const pilotos = pilotosAhora ?? data?.pilotos ?? [];
 
   const irA = (id: number | null) => {
     const p = new URLSearchParams(params);
@@ -69,6 +77,20 @@ function RecompraContenido() {
   }
   if (!data) return <Estado skeleton={<SkeletonPantalla tipo="hoy" />} loading={loading} error={error} reintentar={recargar} />;
 
+  if (activando) {
+    return (
+      <ActivarPiloto
+        prep={data.prep}
+        pilotos={pilotos}
+        onCancelar={() => setActivando(false)}
+        onListo={(lista) => {
+          setPilotosAhora(lista);
+          setActivando(false);
+        }}
+      />
+    );
+  }
+
   if (nueva) {
     return (
       <NuevaTanda
@@ -83,10 +105,18 @@ function RecompraContenido() {
     );
   }
 
-  return data.tandas.length === 0 ? (
-    <Bienvenida prep={data.prep} onEmpezar={() => setNueva(true)} />
+  return data.tandas.length === 0 && pilotos.length === 0 ? (
+    <Bienvenida prep={data.prep} onEmpezar={() => setNueva(true)} onPiloto={() => setActivando(true)} />
   ) : (
-    <Listado tandas={data.tandas} prep={data.prep} onNueva={() => setNueva(true)} onAbrir={irA} />
+    <Listado
+      tandas={data.tandas}
+      prep={data.prep}
+      pilotos={pilotos}
+      onPilotos={setPilotosAhora}
+      onNueva={() => setNueva(true)}
+      onPiloto={() => setActivando(true)}
+      onAbrir={irA}
+    />
   );
 }
 
@@ -102,8 +132,9 @@ function bloqueo(prep: PreparacionTandas): string | null {
   return null;
 }
 
-function Bienvenida({ prep, onEmpezar }: { prep: PreparacionTandas; onEmpezar: () => void }) {
+function Bienvenida({ prep, onEmpezar, onPiloto }: { prep: PreparacionTandas; onEmpezar: () => void; onPiloto: () => void }) {
   const motivo = bloqueo(prep);
+  const piloto = prep.tieneTienda && puntosVinculados(prep).length > 0;
   return (
     <section className="tanda-bienvenida">
       <p className="text-xs font-semibold tracking-[.14em] text-brand-deep uppercase">Recompra</p>
@@ -117,13 +148,33 @@ function Bienvenida({ prep, onEmpezar }: { prep: PreparacionTandas; onEmpezar: (
       <div className="mx-auto mt-8 max-w-[560px]">
         <ArmarTanda siempreActiva />
       </div>
-      <Button className="tanda-cta mt-9" disabled={!!motivo} onClick={onEmpezar}>
-        <Sparkles size={18} />
-        Armar una tanda de mensajes
-      </Button>
-      <p className="mx-auto mt-4 max-w-md text-sm text-ink-3">
-        {motivo ?? "Vos elegís a cuántos y cuánto invertir. Nada se manda solo."}
-      </p>
+      {piloto ? (
+        <div className="mt-9 flex flex-col items-center gap-3">
+          <Button className="tanda-cta" onClick={onPiloto}>
+            <Zap size={18} />
+            Activar piloto automático
+          </Button>
+          <Button variant="ghost" disabled={!!motivo} onClick={onEmpezar}>
+            <Sparkles size={16} />
+            Armar una tanda ahora
+          </Button>
+        </div>
+      ) : (
+        <>
+          <Button className="tanda-cta mt-9" disabled={!!motivo} onClick={onEmpezar}>
+            <Sparkles size={18} />
+            Armar una tanda de mensajes
+          </Button>
+          <p className="mx-auto mt-4 max-w-md text-sm text-ink-3">
+            {motivo ?? "Vos elegís a cuántos y cuánto invertir. Nada se manda solo."}
+          </p>
+          {prep.tieneTienda && (
+            <div className="mx-auto mt-8 max-w-md">
+              <InvitacionPiloto prep={prep} onActivar={onPiloto} />
+            </div>
+          )}
+        </>
+      )}
     </section>
   );
 }
@@ -131,14 +182,22 @@ function Bienvenida({ prep, onEmpezar }: { prep: PreparacionTandas; onEmpezar: (
 function Listado({
   tandas,
   prep,
+  pilotos,
+  onPilotos,
   onNueva,
+  onPiloto,
   onAbrir,
 }: {
   tandas: ResumenTanda[];
   prep: PreparacionTandas;
+  pilotos: Piloto[];
+  onPilotos: (pilotos: Piloto[]) => void;
   onNueva: () => void;
+  onPiloto: () => void;
   onAbrir: (id: number) => void;
 }) {
+  const enMarcha = pilotos.filter((p) => p.estado !== "terminada");
+  const ultimoTerminado = enMarcha.length ? null : pilotos.find((p) => p.estado === "terminada") ?? null;
   const motivo = bloqueo(prep);
   const elegibles = elegiblesTotales(prep);
   const sucursales = prep.puntos.some((p) => p.alcance === "sucursal");
@@ -158,6 +217,17 @@ function Listado({
         </Button>
       </header>
 
+      <section aria-label="Piloto automático" className="mb-8 grid gap-3">
+        {enMarcha.map((p) => (
+          <TarjetaPiloto key={p.id} piloto={p} sucursales={sucursales} onCambio={onPilotos} onAbrirTanda={onAbrir} />
+        ))}
+        {prep.tieneTienda && <InvitacionPiloto prep={prep} pilotos={pilotos} onActivar={onPiloto} />}
+        {ultimoTerminado && (
+          <TarjetaPiloto piloto={ultimoTerminado} sucursales={sucursales} onCambio={onPilotos} onAbrirTanda={onAbrir} />
+        )}
+      </section>
+
+      {tandas.length > 0 && <h2 className="mb-3 text-sm font-semibold tracking-[.08em] text-ink-3 uppercase">Tandas</h2>}
       <ul aria-label="Tus tandas" className="grid gap-3 sm:grid-cols-2">
         {tandas.map((t) => {
           const activos = t.total - t.descartados;
@@ -172,6 +242,7 @@ function Listado({
                       {activos} {activos === 1 ? "cliente" : "clientes"}
                       {t.presupuestoAsignado > 0 ? ` · hasta ${pesos(t.presupuestoAsignado)}` : " · sin beneficios"}
                       {t.canal === "api" ? " · automático" : ""}
+                      {t.automaticaId ? " · piloto automático" : ""}
                       {sucursales && t.envio.alcance !== "todo" ? ` · desde ${t.envio.nombre}` : ""}
                     </p>
                   </div>

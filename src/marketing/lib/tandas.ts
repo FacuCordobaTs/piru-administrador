@@ -26,6 +26,8 @@ export interface PuntoEnvio {
   canal: CanalTanda;
   /** null = se puede elegir. */
   motivo: "sin_numero" | "inactiva" | null;
+  /** Su WhatsApp está vinculado: puede salir solo y tener piloto automático. */
+  vinculado: boolean;
   preparacion: AudienciaPunto | null;
 }
 
@@ -57,6 +59,8 @@ export const elegiblesTotales = (prep: PreparacionTandas) =>
 export interface ResumenTanda {
   id: number;
   canal: CanalTanda;
+  /** La armó sola un piloto automático. */
+  automaticaId: number | null;
   envio: EnvioTanda;
   createdAt: string;
   presupuesto: number;
@@ -145,6 +149,46 @@ export interface SaldoMensajes {
   packs: PackMensajes[];
 }
 
+/** Piloto automático: N mensajes por día durante D días, armados y enviados solos. */
+export interface DiaPiloto {
+  fecha: string;
+  momento: "pasado" | "hoy" | "futuro";
+  enviados: number;
+  total: number;
+}
+export interface Piloto {
+  id: number;
+  estado: "activa" | "pausada" | "terminada";
+  porDia: number;
+  dias: number;
+  presupuestoPorDia: number;
+  inicio: string;
+  fin: string;
+  envio: EnvioTanda;
+  /** El WhatsApp de ese número sigue vinculado y conectado. */
+  conectado: boolean;
+  calendario: DiaPiloto[];
+  enviados: number;
+  pendientes: number;
+  volvieron: number;
+  ventas: number;
+  /** Las tandas que armó, la más nueva primero. */
+  tandas: number[];
+}
+
+/** Los ritmos que se ofrecen de un toque (lib/recompra-automatica.ts en el backend). */
+export const RITMOS = [
+  { porDia: 10, dias: 14 },
+  { porDia: 20, dias: 7 },
+  { porDia: 30, dias: 5 },
+] as const;
+export const POR_DIA_MAXIMO = 30;
+export const DIAS_MAXIMO = 30;
+
+/** Los puntos que pueden tener piloto automático: su WhatsApp está vinculado. */
+export const puntosVinculados = (prep: PreparacionTandas) =>
+  prep.puntos.filter((p) => p.motivo == null && p.vinculado);
+
 const ruta = (tanda: number, mensaje: number, accion: string) =>
   `/recompra-tandas/${tanda}/mensajes/${mensaje}/${accion}`;
 
@@ -165,6 +209,14 @@ export const tandasApi = {
   /** La tanda sale sola por el WhatsApp vinculado, con tope diario. */
   envioVinculado: (id: number, activar: boolean) =>
     datosLocal<Tanda>(`/recompra-tandas/${id}/${activar ? "enviar-vinculado" : "pausar-vinculado"}`, { method: "POST" }),
+  automaticas: () => datosLocal<Piloto[]>("/recompra-tandas/automaticas"),
+  activarPiloto: (datos: { porDia: number; dias: number; presupuestoPorDia: number }, punto: Pick<PuntoEnvio, "alcance" | "sucursalId">) =>
+    datosLocal<Piloto[]>("/recompra-tandas/automaticas", {
+      method: "POST",
+      body: { ...datos, alcance: punto.alcance, sucursalId: punto.sucursalId },
+    }),
+  piloto: (id: number, accion: "pausar" | "reanudar" | "terminar") =>
+    datosLocal<Piloto[]>(`/recompra-tandas/automaticas/${id}/${accion}`, { method: "POST" }),
   accion: (tanda: number, mensaje: number, accion: "abrir" | "deshacer" | "descartar" | "enviar") =>
     apiLocal<{ success: boolean; data: MensajeTanda }>(ruta(tanda, mensaje, accion), { method: "POST" }).then((r) => r.data),
 };
@@ -176,3 +228,21 @@ export const fechaTanda = (iso: string) =>
     day: "numeric",
     month: "long",
   }).format(new Date(iso));
+
+/** Fecha `YYYY-MM-DD` de Argentina como Date (mediodía, para que no cambie de día). */
+export const diaAr = (fecha: string) => new Date(`${fecha}T12:00:00-03:00`);
+const formato = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Buenos_Aires", ...o });
+export const diaSemanaCorto = (fecha: string) => formato({ weekday: "narrow" }).format(diaAr(fecha));
+export const diaDelMes = (fecha: string) => diaAr(fecha).getUTCDate();
+export const fechaCorta = (fecha: string) => formato({ weekday: "short", day: "numeric", month: "short" }).format(diaAr(fecha)).replace(/\./g, "");
+/** Hoy en Argentina, `YYYY-MM-DD`. */
+export const hoyAr = () => formato({ year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()).split("/").reverse().join("-");
+/** Las fechas de un plan que arrancaría hoy (o mañana, de noche) con esos días. */
+export function diasDesde(inicio: string, dias: number) {
+  return Array.from({ length: dias }, (_, i) => new Date(diaAr(inicio).getTime() + i * 86400000).toISOString().slice(0, 10));
+}
+export function inicioSiActivoAhora() {
+  const hora = Number(formato({ hour: "numeric", hour12: false }).format(new Date()));
+  const hoy = hoyAr();
+  return hora < 20 ? hoy : diasDesde(hoy, 2)[1];
+}

@@ -298,3 +298,205 @@
 }
 .marketing-app .tanda-punto:not(:disabled):hover { box-shadow: 0 0 0 2px var(--marketing-ink); }
 .marketing-app .tanda-punto:disabled { opacity: 0.55; cursor: not-allowed; }
+
+/* ─── Piloto automático (components/tandas/PilotoAutomatico.tsx) ─────────────────────────────── */
+.marketing-app .piloto-paso { max-width: 680px; }
+
+/* Ritmos para elegir de un toque. */
+.marketing-app .piloto-ritmos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+@media (min-width: 640px) {
+  .marketing-app .piloto-ritmos { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.marketing-app .piloto-ritmo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  border-radius: 20px;
+  background: var(--marketing-surface);
+  padding: 1.1rem 0.75rem 1rem;
+  box-shadow: 0 0 0 1px var(--marketing-line), 0 10px 24px -20px rgb(40 24 8 / 0.5);
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+.marketing-app .piloto-ritmo:hover { transform: translateY(-2px); }
+.marketing-app .piloto-ritmo--activo {
+  box-shadow: 0 0 0 2px var(--marketing-ink), 0 16px 30px -20px rgb(40 24 8 / 0.6);
+}
+.marketing-app .piloto-ritmo--medida { justify-content: center; gap: 0.5rem; }
+.marketing-app .piloto-ritmo-numero {
+  font-size: 2.5rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.marketing-app .piloto-mini {
+  display: grid;
+  grid-template-columns: repeat(7, 0.6rem);
+  gap: 3px;
+  margin: 0.75rem 0 0.6rem;
+}
+.marketing-app .piloto-mini > span {
+  height: 0.6rem;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--color-brand) calc(25% + var(--llenado) * 75%), var(--marketing-sand));
+}
+.marketing-app .piloto-medida {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.25rem;
+  animation: tanda-entra 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* Calendario: un casillero por día que se llena con lo enviado. */
+.marketing-app .piloto-dias {
+  /* En semanas: hasta 7 casilleros por fila (--columnas = min(días, 7)). */
+  display: grid;
+  grid-template-columns: repeat(var(--columnas, 7), minmax(0, 1fr));
+  gap: 0.4rem;
+  max-width: 34rem;
+}
+.marketing-app .piloto-dia {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden;
+  border-radius: 12px;
+  padding: 0.4rem 0 0.45rem;
+  background: var(--marketing-sand);
+  isolation: isolate;
+}
+/* El llenado sube desde abajo según lo enviado ese día. */
+.marketing-app .piloto-dia::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: calc(var(--llenado, 0) * 100%);
+  background: #10b981;
+  z-index: -1;
+  transition: height 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.marketing-app .piloto-dia-semana { font-size: 0.65rem; font-weight: 700; text-transform: uppercase; color: var(--marketing-ink-3); }
+.marketing-app .piloto-dia-numero { font-size: 1.05rem; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.marketing-app .piloto-dia-cantidad {
+  margin-top: 0.15rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--marketing-ink-3);
+}
+.marketing-app .piloto-dia--pasado { color: #fff; }
+.marketing-app .piloto-dia--pasado .piloto-dia-semana,
+.marketing-app .piloto-dia--pasado .piloto-dia-cantidad { color: rgb(255 255 255 / 0.85); }
+.marketing-app .piloto-dia--pasado { background: color-mix(in srgb, #10b981 35%, var(--marketing-sand)); }
+/* Un día pasado sin envíos queda gris, sin verde. */
+.marketing-app .piloto-dia--vacio { background: var(--marketing-sand); color: var(--marketing-ink-3); }
+.marketing-app .piloto-dia--vacio .piloto-dia-semana,
+.marketing-app .piloto-dia--vacio .piloto-dia-cantidad { color: var(--marketing-ink-3); }
+.marketing-app .piloto-dia--hoy {
+  background: var(--marketing-surface);
+  box-shadow: inset 0 0 0 2px var(--color-brand);
+}
+.marketing-app .piloto-dia--hoy::before { background: color-mix(in srgb, #10b981 75%, transparent); }
+.marketing-app .piloto-dia--hoy .piloto-dia-semana { color: var(--color-brand); }
+.marketing-app .piloto-dia--hoy .piloto-dia-cantidad { color: var(--marketing-ink); }
+.marketing-app .piloto-dia--futuro {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--marketing-line);
+}
+.marketing-app .piloto-dia--plan {
+  background: var(--marketing-surface);
+  box-shadow: inset 0 0 0 1.5px var(--marketing-line);
+  animation: tanda-entra 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.marketing-app .piloto-dia--plan .piloto-dia-cantidad { color: var(--color-brand); }
+.marketing-app .piloto-dia--quieto { opacity: 0.45; }
+
+/* Tarjeta del plan en marcha. */
+.marketing-app .piloto-tarjeta {
+  border-radius: 24px;
+  background: var(--marketing-surface);
+  padding: 1.25rem;
+  box-shadow: 0 0 0 1px var(--marketing-line), 0 18px 40px -30px rgb(40 24 8 / 0.6);
+}
+@media (min-width: 640px) {
+  .marketing-app .piloto-tarjeta { padding: 1.5rem 1.75rem; }
+}
+.marketing-app .piloto-tarjeta--terminada { box-shadow: 0 0 0 1px var(--marketing-line); }
+.marketing-app .piloto-icono {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #ff9a3c, var(--color-brand));
+  color: #fff;
+  box-shadow: 0 10px 20px -12px rgb(255 122 0 / 0.8);
+}
+.marketing-app .piloto-tarjeta--terminada .piloto-icono { background: var(--marketing-sand); color: var(--marketing-ink-3); box-shadow: none; }
+.marketing-app .piloto-latido { animation: piloto-latido 1.8s ease-out infinite; }
+@keyframes piloto-latido {
+  0% { box-shadow: 0 0 0 0 rgb(16 185 129 / 0.55); }
+  70%, 100% { box-shadow: 0 0 0 7px rgb(16 185 129 / 0); }
+}
+.marketing-app .piloto-numeros {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  border-top: 1px solid var(--marketing-line);
+  padding-top: 1rem;
+}
+.marketing-app .piloto-numeros dt { font-size: 0.75rem; font-weight: 600; color: var(--marketing-ink-3); }
+.marketing-app .piloto-numeros dd {
+  margin-top: 0.15rem;
+  font-size: clamp(1.15rem, 5vw, 1.5rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.marketing-app .piloto-aviso {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  border-radius: 14px;
+  padding: 0.75rem 0.9rem;
+  background: rgb(244 63 94 / 0.1);
+  color: #be123c;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.dark .marketing-app .piloto-aviso { color: #fda4af; }
+
+/* Invitación a activarlo. */
+.marketing-app .piloto-invitacion {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.9rem;
+  border-radius: 20px;
+  padding: 1rem 1.1rem;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--color-brand) 10%, var(--marketing-surface)), var(--marketing-surface) 60%);
+  box-shadow: 0 0 0 1px var(--marketing-line), 0 12px 28px -24px rgb(40 24 8 / 0.6);
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+.marketing-app .piloto-invitacion:hover { transform: translateY(-2px); box-shadow: 0 0 0 1px var(--marketing-ink-3), 0 18px 34px -24px rgb(40 24 8 / 0.6); }
+.marketing-app .piloto-invitacion-accion {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 999px;
+  padding: 0.5rem 0.9rem;
+  background: var(--marketing-ink);
+  color: #fff;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.dark .marketing-app .piloto-invitacion-accion { color: #191512; }

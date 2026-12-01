@@ -170,3 +170,20 @@ test('scroll del listado con empates de horario reordenados', async ({ page }) =
     analizar('empates reordenados', lecturas)
     expect(estado.consultas, 'los eventos no refrescaron el listado').toBeGreaterThan(consultasAntes)
 })
+
+test('cada pedido de la tienda muestra si su mensaje llegó al WhatsApp vinculado', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const estado = await preparar(page, { cantidad: 0 })
+    // Llegó · no llegó · no se puede saber (su sucursal no está vinculada o lo cargó el local).
+    estado.pedidos = [
+        { ...pedido(501, 1), whatsappLlego: true, whatsappConfirmadoAt: new Date().toISOString() },
+        { ...pedido(502, 2), whatsappLlego: false },
+        { ...pedido(503, 3), whatsappLlego: null },
+    ] as PedidoFixture[]
+    await page.goto('/tests/dashboard-pedidos.html')
+    const tarjeta = (id: number) => page.locator('div.rounded-xl', { has: page.getByText(`#${id}`, { exact: true }) }).first()
+    await expect(tarjeta(501).getByText('WhatsApp', { exact: true })).toBeVisible()
+    await expect(tarjeta(502).getByText('Sin WhatsApp', { exact: true })).toBeVisible()
+    await expect(tarjeta(503).getByText(/WhatsApp/)).toHaveCount(0)
+    await page.screenshot({ path: '../node_modules/.cache/pos-ui-results/pedidos-whatsapp.png' })
+})
