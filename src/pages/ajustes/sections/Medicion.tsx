@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useRestauranteStore } from '@/store/restauranteStore'
 import { AjusteRow } from '../components/AjusteRow'
+import { Grupo, TituloAjustes } from '../components/Lista'
 import { AjusteEditor } from '../components/AjusteEditor'
 import { AjusteInput } from '../components/AjusteInput'
 
@@ -34,20 +35,15 @@ export default function Medicion() {
 
   return (
     <section className="space-y-6">
-      <header className="space-y-1">
-        <h2 className="text-lg font-medium text-foreground">Medición</h2>
-        <p className="text-sm font-normal text-muted-foreground">
-          Conectá tus herramientas de medición para las campañas y la tienda.
-        </p>
-      </header>
+      <TituloAjustes descripcion="Medí las visitas y conversiones de tu tienda.">Medición</TituloAjustes>
 
-      <div>
+      <Grupo>
         <AjusteRow
           titulo="Google Tag Manager"
           oracion={
             gtmContainerId
-              ? `Contenedor ${gtmContainerId} conectado · Medición de visitas y conversiones activa`
-              : 'Sin contenedor configurado — conectá tu ID de GTM para medir pauta digital'
+              ? `Conectado · ${gtmContainerId}`
+              : 'Mide visitas y conversiones'
           }
           estado={gtmContainerId ? 'configurado' : 'sin-configurar'}
           accionLabel={gtmContainerId ? 'Editar' : 'Configurar'}
@@ -57,14 +53,14 @@ export default function Medicion() {
           titulo="Meta Pixel"
           oracion={
             metaPixelId
-              ? `Pixel ${metaPixelId} conectado · Conversiones de Meta activas`
-              : 'Sin pixel configurado — cargá tu ID para medir conversiones de Meta'
+              ? `Conectado · ${metaPixelId}`
+              : 'Mide las conversiones de tus anuncios'
           }
           estado={metaPixelId ? 'configurado' : 'sin-configurar'}
           accionLabel={metaPixelId ? 'Editar' : 'Configurar'}
           onAccion={() => setEditor('pixel')}
         />
-      </div>
+      </Grupo>
 
       <AjusteEditor
         open={editor === 'gtm'}

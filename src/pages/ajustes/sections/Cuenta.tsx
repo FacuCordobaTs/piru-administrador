@@ -1,18 +1,22 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
-import { LogOut } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { CreditCard, KeyRound, Mail, Moon } from 'lucide-react'
 import { useAuthStore } from '@/store/authStore'
 import { useRestauranteStore } from '@/store/restauranteStore'
-import { AjusteRow } from '../components/AjusteRow'
+import { Fila, Grupo, Interruptor } from '../components/Lista'
 import { CambiarEmailDialog } from '../components/CambiarEmailDialog'
 import { CambiarPasswordDialog } from '../components/CambiarPasswordDialog'
-import MiSuscripcion from '../../MiSuscripcion'
+import { ESTADOS_SUSCRIPCION, suscripcionNecesitaAtencion, useSuscripcion } from '../hooks/useSuscripcion'
 import { nombrePlan, usePlanTienda } from '@/store/planTiendaStore'
 
+/**
+ * Cuenta: email, contraseña, modo oscuro y la suscripción (una fila que abre su pantalla, o la de
+ * planes si el local tiene plan de tienda). Cerrar sesión va aparte, al final.
+ */
 export default function Cuenta() {
   const navigate = useNavigate()
   const { plan } = usePlanTienda()
+  const { data: suscripcion } = useSuscripcion()
   const logout = useAuthStore((s) => s.logout)
   const reset = useRestauranteStore((s) => s.reset)
   const email = useRestauranteStore((s) => s.restaurante?.email)
@@ -31,82 +35,59 @@ export default function Cuenta() {
     navigate('/login')
   }
 
-  const toggleTheme = () => {
-    setIsDark((current) => {
-      const next = !current
-      document.documentElement.classList.toggle('dark', next)
-      localStorage.setItem('piru-theme', next ? 'dark' : 'light')
-      return next
-    })
+  const cambiarTema = (oscuro: boolean) => {
+    setIsDark(oscuro)
+    document.documentElement.classList.toggle('dark', oscuro)
+    localStorage.setItem('piru-theme', oscuro ? 'dark' : 'light')
   }
 
+  // Con un plan de tienda la cuota es la del plan; los módulos vienen incluidos.
+  const conPlanTienda = !!plan && !plan.esLegado
+  const filaSuscripcion = conPlanTienda
+    ? { titulo: 'Plan', valor: nombrePlan(plan, plan.efectivo), atencion: false, ir: '/dashboard/planes' }
+    : {
+        titulo: 'Suscripción',
+        valor: suscripcion ? ESTADOS_SUSCRIPCION[suscripcion.estado ?? ''] ?? 'Sin activar' : '',
+        atencion: suscripcionNecesitaAtencion(suscripcion),
+        ir: '/dashboard/ajustes/suscripcion',
+      }
+
   return (
-    <section className="space-y-6">
-      <div className="space-y-3">
-        <header className="space-y-1">
-          <h2 className="text-lg font-medium text-foreground">Cuenta</h2>
-          <p className="text-sm font-normal text-muted-foreground">
-            Tu email, contraseña y cómo se ve el panel.
-          </p>
-        </header>
+    <>
+      <Grupo titulo="Cuenta">
+        <Fila
+          icono={Mail}
+          color="bg-sky-500"
+          titulo="Email"
+          valor={email || <span className="text-brand">Agregar</span>}
+          onClick={() => setEmailOpen(true)}
+        />
+        <Fila
+          icono={KeyRound}
+          color="bg-zinc-500"
+          titulo="Contraseña"
+          valor={tienePassword ? 'Cambiar' : <span className="text-brand">Crear</span>}
+          onClick={() => setPasswordOpen(true)}
+        />
+        <Fila
+          icono={Moon}
+          color="bg-indigo-500"
+          titulo="Modo oscuro"
+          extremo={<Interruptor aria-label="Modo oscuro" checked={isDark} onCheckedChange={cambiarTema} />}
+        />
+        <Fila
+          icono={CreditCard}
+          color="bg-brand"
+          titulo={filaSuscripcion.titulo}
+          valor={filaSuscripcion.valor}
+          atencion={filaSuscripcion.atencion}
+          onClick={() => navigate(filaSuscripcion.ir)}
+        />
+      </Grupo>
 
-        <div>
-          <AjusteRow
-            titulo="Email"
-            oracion={email || 'Sin email'}
-            estado={email ? 'configurado' : 'sin-configurar'}
-            accionLabel={email ? 'Cambiar' : 'Configurar'}
-            onAccion={() => setEmailOpen(true)}
-          />
-          <AjusteRow
-            titulo="Contraseña"
-            oracion={tienePassword ? 'Entrás con tu email y contraseña' : 'Entrás con tu celular. Podés crear una contraseña.'}
-            estado={tienePassword ? 'configurado' : 'sin-configurar'}
-            accionLabel={tienePassword ? 'Cambiar' : 'Crear'}
-            onAccion={() => setPasswordOpen(true)}
-          />
-          <AjusteRow
-            titulo="Tema"
-            oracion={isDark ? 'Estás usando el modo oscuro' : 'Estás usando el modo claro'}
-            estado="configurado"
-            accionLabel={isDark ? 'Modo claro' : 'Modo oscuro'}
-            onAccion={toggleTheme}
-          />
-        </div>
-      </div>
-
-      <div className="space-y-6 border-t border-border pt-6">
-        <header className="space-y-1">
-          <h3 className="text-base font-medium text-foreground">Suscripción y pagos</h3>
-          <p className="text-sm font-normal text-muted-foreground">
-            Tu cuota, los módulos que sumaste y tus comprobantes.
-          </p>
-        </header>
-        {plan && !plan.esLegado ? (
-          // Con un plan de tienda la cuota es la del plan; los módulos vienen incluidos.
-          <AjusteRow
-            titulo={`Plan ${nombrePlan(plan, plan.efectivo)}`}
-            oracion="Cambiá de plan o mirá qué incluye cada uno."
-            estado="configurado"
-            accionLabel="Ver planes"
-            onAccion={() => navigate('/dashboard/planes')}
-          />
-        ) : (
-          <MiSuscripcion embedded />
-        )}
-      </div>
-
-      {/* Zona separada visualmente */}
-      <div className="border-t border-border pt-6">
-        <Button
-          variant="ghost"
-          onClick={cerrarSesion}
-          className="h-11 min-h-[44px] gap-2 font-medium text-red-600 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/30"
-        >
-          <LogOut className="h-4 w-4" />
-          Cerrar sesión
-        </Button>
-      </div>
+      <Grupo>
+        <Fila titulo="Cerrar sesión" tono="peligro" centrado onClick={cerrarSesion} />
+      </Grupo>
 
       <CambiarEmailDialog open={emailOpen} onOpenChange={setEmailOpen} />
       <CambiarPasswordDialog
@@ -114,6 +95,6 @@ export default function Cuenta() {
         onOpenChange={setPasswordOpen}
         tienePassword={tienePassword}
       />
-    </section>
+    </>
   )
 }

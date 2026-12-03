@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
-import { Button } from '@/components/ui/button'
+import { BatteryCharging, MapPin, MessageCircle, Store } from 'lucide-react'
 import { useRestauranteStore } from '@/store/restauranteStore'
-import { AjusteRow } from '../components/AjusteRow'
+import { Fila, Grupo } from '../components/Lista'
 import { AjusteEditor } from '../components/AjusteEditor'
 import { AjusteInput } from '../components/AjusteInput'
 import { esAndroid, pedirExcepcionDeBateria } from '@/utils/piruAndroid'
@@ -12,7 +12,7 @@ type EditorId = 'whatsapp' | 'nombre' | null
 
 /**
  * Tu negocio: el WhatsApp donde llegan los pedidos y el nombre. Cada dato es una fila con su
- * «Cambiar», como los de Cuenta. La dirección del local y el envío viven en Entregas y zonas: la
+ * valor a la derecha; tocarla abre el editor. La dirección del local y el envío viven en Entregas y zonas: la
  * fila de dirección de acá sólo la muestra y lleva ahí.
  */
 export default function General() {
@@ -26,36 +26,33 @@ export default function General() {
   const direccion = restaurante?.direccionTexto?.trim() || restaurante?.direccion?.trim() || ''
 
   return (
-    <section className="space-y-3">
-      <header className="space-y-1">
-        <h2 className="text-lg font-medium text-foreground">Tu negocio</h2>
-        <p className="text-sm font-normal text-muted-foreground">
-          Información del negocio y dónde recibís los pedidos.
-        </p>
-      </header>
-
-      <div>
-        <AjusteRow
-          titulo="WhatsApp para recibir pedidos"
-          oracion={telefono || 'Sin número: cargalo para que te lleguen los pedidos'}
-          estado={telefono ? 'configurado' : 'atencion'}
-          onAccion={() => setEditor('whatsapp')}
+    <>
+      <Grupo titulo="Tu negocio" pie={!telefono ? 'Cargá el WhatsApp donde querés recibir los pedidos.' : undefined}>
+        <Fila
+          icono={MessageCircle}
+          color="bg-green-500"
+          titulo="WhatsApp de pedidos"
+          valor={telefono || <span className="text-brand">Cargar</span>}
+          atencion={!telefono}
+          onClick={() => setEditor('whatsapp')}
         />
-        <AjusteRow
+        <Fila
+          icono={Store}
+          color="bg-blue-500"
           titulo="Nombre del local"
-          oracion={nombre || 'Todavía no cargaste el nombre de tu local'}
-          estado={nombre ? 'configurado' : 'sin-configurar'}
-          onAccion={() => setEditor('nombre')}
+          valor={nombre || <span className="text-brand">Cargar</span>}
+          onClick={() => setEditor('nombre')}
         />
-        <AjusteRow
-          titulo="Dirección del local"
-          oracion={direccion || 'Sin dirección cargada'}
-          estado={direccion ? 'configurado' : 'sin-configurar'}
-          accionLabel="Ver en Entregas"
-          onAccion={() => navigate('/dashboard/entregas')}
+        <Fila
+          icono={MapPin}
+          color="bg-red-500"
+          titulo="Dirección"
+          valor={direccion || 'Sin cargar'}
+          ariaLabel="Dirección: ver en Entregas y zonas"
+          onClick={() => navigate('/dashboard/entregas')}
         />
         {esAndroid() && <AjusteBateriaAndroid />}
-      </div>
+      </Grupo>
 
       <AjusteEditor
         open={editor === 'whatsapp'}
@@ -73,7 +70,7 @@ export default function General() {
       >
         <AjusteInput campo="nombre" label="Nombre del local" placeholder="Ej: Burger Bros" />
       </AjusteEditor>
-    </section>
+    </>
   )
 }
 
@@ -90,30 +87,18 @@ function AjusteBateriaAndroid() {
   const [aviso, setAviso] = useState<string | null>(null)
 
   return (
-    <div className="flex items-start justify-between gap-4 border-b border-border py-4">
-      <div className="min-w-0">
-        <p className="text-sm font-medium text-foreground">Que Android no duerma la app</p>
-        <p className="mt-0.5 text-[13px] font-normal text-muted-foreground">
-          Para ahorrar batería, Android suspende las apps en segundo plano y eso puede cortar una
-          impresión a mitad de camino. Con la excepción de batería la app sigue viva aunque nadie
-          la esté mirando. Se abre el ajuste del sistema: elegí «No optimizar» o
-          «Sin restricciones» para Piru.
-        </p>
-        {aviso && <p className="mt-1 text-xs font-normal text-muted-foreground">{aviso}</p>}
-      </div>
-      <Button
-        variant="outline"
-        className="h-11 min-h-[44px] shrink-0 font-medium"
-        onClick={() =>
-          setAviso(
-            pedirExcepcionDeBateria()
-              ? 'Listo: elegí «No optimizar» en el diálogo de Android.'
-              : 'Esta versión de la app no lo incluye. Actualizá Piru para configurarlo.',
-          )
-        }
-      >
-        Abrir ajuste
-      </Button>
-    </div>
+    <Fila
+      icono={BatteryCharging}
+      color="bg-green-600"
+      titulo="Que Android no duerma la app"
+      detalle={aviso ?? 'Así no se corta una impresión a mitad de camino. Elegí «No optimizar» para Piru.'}
+      onClick={() =>
+        setAviso(
+          pedirExcepcionDeBateria()
+            ? 'Listo: elegí «No optimizar» en el diálogo de Android.'
+            : 'Esta versión de la app no lo incluye. Actualizá Piru para configurarlo.',
+        )
+      }
+    />
   )
 }

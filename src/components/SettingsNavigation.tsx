@@ -1,7 +1,6 @@
-import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowLeft } from 'lucide-react'
-import { Button } from './ui/button'
+import { ChevronLeft } from 'lucide-react'
 import { SettingsNavigationContext, resetSettingsScroll, useSettingsNavigation } from './settings-navigation-context'
 
 /** One visible level, keeping its parents mounted for drafts and autosave. */
@@ -59,11 +58,20 @@ export function SettingsDetail({ children, onBack }: { children: ReactNode; onBa
       }
     }}
   >
-    <Button variant="ghost" onClick={onBack} className="mb-5 -ml-3 min-h-11 gap-2" aria-label="Volver a la pantalla anterior">
-      <ArrowLeft className="size-4" />Volver
-    </Button>
+    <BotonVolver onClick={onBack} aria-label="Volver a la pantalla anterior">Volver</BotonVolver>
     {children}
   </section>
 
   return navigation ? navigation.host && createPortal(page, navigation.host) : page
+}
+
+/** «‹ Volver» como el de la barra de iOS: texto en el color de la marca, sin caja. */
+export function BotonVolver({ children, className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement>) {
+  return <button
+    type="button"
+    {...props}
+    className={`mb-4 -ml-1.5 inline-flex min-h-11 items-center gap-0.5 rounded-md pr-2 text-[15px] font-normal text-brand outline-none transition-opacity hover:opacity-70 focus-visible:ring-2 focus-visible:ring-brand/40 ${className}`}
+  >
+    <ChevronLeft className="size-[22px]" strokeWidth={2.2} />{children}
+  </button>
 }

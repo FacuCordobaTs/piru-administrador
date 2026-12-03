@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { useRestauranteStore } from '@/store/restauranteStore'
 import { useModuloActivo } from '@/store/modulosStore'
 import { AjusteRow } from '../components/AjusteRow'
+import { Grupo } from '../components/Lista'
 import { AjusteEditor } from '../components/AjusteEditor'
 import { useMetodosPago } from '../hooks/useMetodosPago'
 import { SavedIndicator } from '../components/SavedIndicator'
@@ -103,7 +104,7 @@ export default function Monetizacion() {
       {/* Proveedores para cobrar online y facturación: activar, conectar o cambiar. */}
       <div className="space-y-2">
         <h3 className="text-sm font-medium text-foreground">Conexiones</h3>
-        <div>
+        <Grupo>
           <AjusteRow titulo="Mercado Pago" oracion={mercadoPago.oracion} estado={mercadoPago.estado} accionLabel={mercadoPago.accion} onAccion={mercadoPago.ir} />
           <AjusteRow titulo="Talo" oracion={talo.oracion} estado={talo.estado} accionLabel={talo.accion} onAccion={talo.ir} />
           {/* Cucuru: sólo las cuentas que ya lo tenían (Alfajor). */}
@@ -117,7 +118,7 @@ export default function Monetizacion() {
             accionLabel={facturacionActiva ? 'Abrir' : 'Ver módulos'}
             onAccion={() => navigate(facturacionActiva ? '/dashboard/facturacion' : '/dashboard/modulos')}
           />
-        </div>
+        </Grupo>
       </div>
 
       {/* Editores de cada conexión */}

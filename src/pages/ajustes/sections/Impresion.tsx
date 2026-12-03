@@ -17,6 +17,7 @@ import { commandsToBytes } from '@/utils/printerUtils'
 import { describePrinterTarget, printerTargetKey, type PrinterTarget } from '@/utils/printerTypes'
 import { esElMismoDestino } from '@/utils/printerTargetStorage'
 import { AjusteRow } from '../components/AjusteRow'
+import { Grupo } from '../components/Lista'
 import { AjusteEditor } from '../components/AjusteEditor'
 import { useModuloActivo } from '@/store/modulosStore'
 import {
@@ -70,13 +71,15 @@ export default function Impresion() {
           <h1 className="text-3xl font-semibold tracking-tight text-foreground">Impresión</h1>
           <p className="text-sm text-muted-foreground">Impresora térmica para tus comandas.</p>
         </header>
-        <AjusteRow
-          titulo="Impresión de comandas"
-          oracion="Activala desde Módulos para elegir una impresora"
-          estado="sin-configurar"
-          accionLabel="Ver módulos"
-          onAccion={() => navigate('/dashboard/modulos')}
-        />
+        <Grupo>
+          <AjusteRow
+            titulo="Impresión de comandas"
+            oracion="Activala desde Módulos para elegir una impresora"
+            estado="sin-configurar"
+            accionLabel="Ver módulos"
+            onAccion={() => navigate('/dashboard/modulos')}
+          />
+        </Grupo>
       </section>
     )
   }
@@ -113,14 +116,14 @@ export default function Impresion() {
         </p>
       </header>
 
-      <div>
+      <Grupo>
         <AjusteRow
           titulo="Impresora"
           oracion={selectedPrinter ? describePrinterTarget(selectedPrinter) : 'Sin impresora seleccionada'}
           estado={selectedPrinter ? 'configurado' : 'atencion'}
           onAccion={() => setEditor(true)}
         />
-      </div>
+      </Grupo>
 
       <AjusteEditor
         open={editor && impresionActiva}

@@ -20,6 +20,12 @@ export function useSuscripcion() {
   return { data, loading, refetch: () => cargar(true) }
 }
 
+/** Cómo se nombra cada estado de la suscripción en el panel. */
+export const ESTADOS_SUSCRIPCION: Record<string, string> = {
+  trial: 'Prueba gratis', activa: 'Al día', pago_pendiente: 'Pago pendiente',
+  suspendida: 'Suspendida', cancelada: 'Cancelada',
+}
+
 /** Días de anticipación con los que empezamos a recordar el próximo cobro (manual). */
 export const RECORDATORIO_DIAS_ANTES = 5
 

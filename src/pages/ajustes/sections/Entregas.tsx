@@ -10,6 +10,7 @@ import { useAuthStore } from '@/store/authStore'
 import { useRestauranteStore } from '@/store/restauranteStore'
 import { useModuloActivo } from '@/store/modulosStore'
 import { AjusteRow } from '../components/AjusteRow'
+import { Grupo } from '../components/Lista'
 import { AjusteEditor } from '../components/AjusteEditor'
 import { SavedIndicator } from '../components/SavedIndicator'
 import { ZonasEspecialesPanel } from '../components/ZonasEspecialesPanel'
@@ -183,9 +184,7 @@ export default function Entregas() {
       </ol>
 
       {(delivery.checked && !esDemo) || multisucursalActiva ? (
-        <div className="space-y-1 pt-2">
-          <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Más opciones</p>
-          <div>
+        <Grupo titulo="Más opciones" className="pt-2">
             {delivery.checked && !esDemo && (
               <BarriosPrivadosRow
                 avisosWhatsappActivos={avisosWhatsappActivos}
@@ -203,8 +202,7 @@ export default function Entregas() {
                 onAccion={() => navigate('/dashboard/sucursales')}
               />
             )}
-          </div>
-        </div>
+        </Grupo>
       ) : null}
 
       <AjusteEditor

@@ -1086,7 +1086,7 @@ function Modulos({ c }: { c: ContextoGuia }) {
       </ul>
       <p className="flex flex-wrap gap-2">
         <Donde texto="Módulos" icono={Package} ruta={ruta(c, '/dashboard/modulos')} />
-        <Donde texto="Configuración → Suscripción y pagos" icono={CreditCard} ruta={ruta(c, '/dashboard/ajustes')} />
+        <Donde texto="Ajustes → Suscripción" icono={CreditCard} ruta={ruta(c, '/dashboard/ajustes/suscripcion')} />
       </p>
     </>
   )

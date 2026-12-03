@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useRestauranteStore } from '@/store/restauranteStore'
 import { AjusteRow } from '../components/AjusteRow'
+import { Grupo } from '../components/Lista'
 import { AjusteEditor } from '../components/AjusteEditor'
 import { resumirHorarios } from './horarios/resumirHorarios'
 import { useHorarios } from './horarios/useHorarios'
@@ -25,7 +26,7 @@ export default function Horarios() {
         </p>
       </header>
 
-      <div>
+      <Grupo>
         <AjusteRow
           titulo="Horarios de atención"
           oracion={h.loaded ? resumirHorarios(h.horarios) : 'Cargando…'}
@@ -39,7 +40,7 @@ export default function Horarios() {
           accionLabel={programadosOn ? 'Cambiar' : 'Activar'}
           onAccion={() => setEditor('programados')}
         />
-      </div>
+      </Grupo>
 
       <AjusteEditor
         open={editor === 'horarios'}

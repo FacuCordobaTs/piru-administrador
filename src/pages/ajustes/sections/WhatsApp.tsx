@@ -1,9 +1,11 @@
+import { BellRing, MessageCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { restauranteApi } from '@/lib/api'
 import { useRestauranteStore } from '@/store/restauranteStore'
 import { useModuloActivo } from '@/store/modulosStore'
 import { AjusteRow } from '../components/AjusteRow'
+import { Grupo, TituloAjustes } from '../components/Lista'
 import { AjusteEditor } from '../components/AjusteEditor'
 import { ToggleConExplicacion } from '../components/ToggleConExplicacion'
 import { useWhatsApp } from '../hooks/useWhatsApp'
@@ -33,30 +35,21 @@ export default function WhatsApp() {
 
   return (
     <section className="space-y-8">
-      <header className="space-y-3">
-        <h2 className="text-xl font-medium tracking-tight text-foreground">
-          WhatsApp
-        </h2>
-        <div className="space-y-2 text-sm text-muted-foreground leading-relaxed max-w-2xl">
-          <p>
-            Conectá tu número oficial de WhatsApp Business a través de Meta para la recepción de pedidos y la atención directa de tus clientes.
-          </p>
-          <p>
-            Mantené a tus comensales informados en tiempo real activando los avisos automáticos de confirmación y despacho de pedidos.
-          </p>
-        </div>
-      </header>
+      <TituloAjustes descripcion="Tu número oficial de WhatsApp Business y los avisos automáticos a tus clientes.">
+        WhatsApp
+      </TituloAjustes>
 
-      {/* Ajustes y herramientas */}
-      <div className="space-y-1">
+      <Grupo>
         <AjusteRow
+          icono={MessageCircle}
+          color="bg-green-500"
           titulo="WhatsApp Business"
           oracion={
             waVencido
-              ? 'Token vencido · Reconectá tu número oficial de WhatsApp'
+              ? 'La conexión venció'
               : waConectado
               ? `Conectado · ${wa.status?.phoneNumber ?? ''}`
-              : 'Sin conectar · Conectá tu número oficial para recepción de pedidos'
+              : 'Tu número oficial para recibir pedidos'
           }
           estado={waVencido ? 'atencion' : waConectado ? 'configurado' : 'sin-configurar'}
           accionLabel={waVencido ? 'Reconectar' : waConectado ? 'Cambiar' : 'Conectar'}
@@ -65,11 +58,13 @@ export default function WhatsApp() {
 
         {avisosActivos ? (
           <AjusteRow
+            icono={BellRing}
+            color="bg-red-500"
             titulo="Avisos automáticos por WhatsApp"
             oracion={
               avisosOn
-                ? 'Notificaciones activas · El cliente recibe avisos automáticos de pedido confirmado y pedido en camino'
-                : 'Notificaciones pausadas'
+                ? 'Activos · pedido confirmado y en camino'
+                : 'Pausados'
             }
             estado={avisosOn ? 'configurado' : 'sin-configurar'}
             accionLabel="Configurar"
@@ -77,14 +72,16 @@ export default function WhatsApp() {
           />
         ) : (
           <AjusteRow
+            icono={BellRing}
+            color="bg-red-500"
             titulo="Avisos automáticos por WhatsApp"
-            oracion="Activá el módulo para notificar a tus comensales en tiempo real y eliminar preguntas en caja."
+            oracion="Avisale a tus clientes cómo va su pedido"
             estado="sin-configurar"
             accionLabel="Ver módulos"
             onAccion={() => navigate('/dashboard/modulos')}
           />
         )}
-      </div>
+      </Grupo>
 
       {/* Editores modales */}
       <AjusteEditor

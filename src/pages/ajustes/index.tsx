@@ -1,45 +1,33 @@
 import { lazy, Suspense, useEffect, useRef, type ComponentType } from 'react'
-import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
-import { ArrowLeft, Copy, ExternalLink, Globe, ChevronRight } from 'lucide-react'
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router'
+import { BarChart3, Copy, CreditCard, MessageCircle, Smartphone, Users, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
 import { useRestauranteStore } from '@/store/restauranteStore'
 import { useModulosStore } from '@/store/modulosStore'
 import { SectionSkeleton } from './components/SectionSkeleton'
-import { AjusteRow } from './components/AjusteRow'
-import { SettingsNavigation } from '@/components/SettingsNavigation'
+import { Fila, Grupo, TituloAjustes } from './components/Lista'
+import { BotonVolver, SettingsNavigation } from '@/components/SettingsNavigation'
 import { resetSettingsScroll } from '@/components/settings-navigation-context'
 import General from './sections/General'
 import Cuenta from './sections/Cuenta'
 
 /**
- * Ajustes es un único listado: tu negocio (cada dato con su «Cambiar»), las herramientas que
- * dependen de un módulo y tu cuenta. Métodos de pago, Entregas y zonas, Horarios y Tienda son
- * pantallas propias del navbar; las herramientas abren su pantalla en `/dashboard/ajustes/<id>`.
+ * Ajustes es una sola lista agrupada al estilo de iOS: tu local arriba, tu negocio, las
+ * herramientas que dependen de un módulo y tu cuenta (con la suscripción). Cada fila abre su
+ * pantalla; las herramientas y la suscripción viven en `/dashboard/ajustes/<id>`. Métodos de
+ * pago, Entregas y zonas, Horarios y Tienda son pantallas propias del navbar.
  */
-interface SectionDef { id: string; label: string; descripcion: string; Component: ComponentType }
+interface SectionDef { id: string; label: string; icono: LucideIcon; color: string; Component: ComponentType }
 
 const SECTIONS: SectionDef[] = [
-  {
-    id: 'whatsapp',
-    label: 'WhatsApp Business',
-    descripcion: 'WhatsApp Business oficial y avisos automáticos de estado de pedidos.',
-    Component: lazy(() => import('./sections/WhatsApp')),
-  },
-  {
-    id: 'whatsapp-local',
-    label: 'WhatsApp del local',
-    descripcion: 'Vinculá tu WhatsApp: confirma los pedidos sin pedir el celular y manda solas las tandas de recompra.',
-    Component: lazy(() => import('./sections/WhatsAppVinculado')),
-  },
-  { id: 'medicion', label: 'Medición', descripcion: 'Google Tag Manager y Meta Pixel para medir tu tienda.', Component: lazy(() => import('./sections/Medicion')) },
-  {
-    id: 'mozos',
-    label: 'Mozos',
-    descripcion: 'Códigos de acceso y usuarios para la app de mozos.',
-    Component: lazy(() => import('./sections/Mozos')),
-  },
+  { id: 'whatsapp', label: 'WhatsApp Business', icono: MessageCircle, color: 'bg-green-500', Component: lazy(() => import('./sections/WhatsApp')) },
+  { id: 'whatsapp-local', label: 'WhatsApp del local', icono: Smartphone, color: 'bg-green-500', Component: lazy(() => import('./sections/WhatsAppVinculado')) },
+  { id: 'medicion', label: 'Medición', icono: BarChart3, color: 'bg-violet-500', Component: lazy(() => import('./sections/Medicion')) },
+  { id: 'mozos', label: 'Mozos', icono: Users, color: 'bg-orange-500', Component: lazy(() => import('./sections/Mozos')) },
 ]
+
+/** La suscripción es una pantalla de Ajustes pero no una herramienta: se entra desde Cuenta. */
+const SUSCRIPCION: SectionDef = { id: 'suscripcion', label: 'Suscripción', icono: CreditCard, color: 'bg-brand', Component: lazy(() => import('../MiSuscripcion')) }
 
 const ALIASES_SECCION: Record<string, string> = {
   crecimiento: 'adquisicion',
@@ -74,7 +62,6 @@ const REDIRECTS_CON_QUERY: Record<string, string> = {
   general: AJUSTES,
   activacion: AJUSTES,
   cuenta: AJUSTES,
-  suscripcion: AJUSTES,
   // Pasaron al navbar.
   monetizacion: '/dashboard/pagos',
   pagos: '/dashboard/pagos',
@@ -104,7 +91,6 @@ export default function AjustesPage() {
   const seccion = seccionParam ? ALIASES_SECCION[seccionParam] ?? seccionParam : null
   const { hash, search, key: locationKey } = useLocation()
   const navigate = useNavigate()
-  const restaurante = useRestauranteStore((s) => s.restaurante)
   const { categorias, cargar, error, cargando } = useModulosStore()
   const contenidoRef = useRef<HTMLDivElement>(null)
   const modulos = categorias.flatMap((c) => c.modulos)
@@ -116,12 +102,10 @@ export default function AjustesPage() {
     if (requisito.ninguno?.some(activo)) return false
     return (requisito.todos ?? []).every(activo)
   }
-  const active = seccion ? SECTIONS.find((s) => s.id === seccion) : undefined
+  const active = seccion ? [...SECTIONS, SUSCRIPCION].find((s) => s.id === seccion) : undefined
   const ActiveSection = active?.Component
   // `baseTienda` ya trae el dominio propio si el local lo tiene (o my.piru.app/<username>/).
   // El literal queda sólo como fallback mientras el perfil todavía no cargó.
-  const link = restaurante?.baseTienda ?? (restaurante?.username ? `https://my.piru.app/${restaurante.username}` : null)
-  const hostLink = link?.replace(/^https?:\/\//, '').replace(/\/$/, '') ?? null
   const herramientas = SECTIONS.filter((s) => habilitada(s.id))
 
   useEffect(() => {
@@ -140,43 +124,67 @@ export default function AjustesPage() {
     if (destino) return <Navigate to={destino} replace />
   }
 
-  const errorModulos = error && <div role="alert" className="mb-5 rounded-lg border border-amber-500/30 p-3 text-sm">No pudimos actualizar los datos. <Button variant="link" size="sm" onClick={() => void cargar(true).catch(() => {})}>Reintentar</Button></div>
+  const errorModulos = error && <div role="alert" className="mb-6 flex items-center justify-between gap-3 rounded-xl bg-amber-500/10 px-4 py-3 text-[15px]">No pudimos actualizar los datos.<button type="button" className="text-brand" onClick={() => void cargar(true).catch(() => {})}>Reintentar</button></div>
 
   if (seccion) {
-    return <main ref={contenidoRef} tabIndex={-1} className="mx-auto min-w-0 w-full max-w-3xl px-4 py-8 outline-none sm:px-6 lg:py-12">
+    return <main ref={contenidoRef} tabIndex={-1} className="mx-auto min-w-0 w-full max-w-2xl px-4 py-6 outline-none sm:px-6 lg:py-10">
       <SettingsNavigation key={seccion}>
-        <Button asChild variant="ghost" className="mb-5 -ml-3 min-h-11 gap-2"><Link to={AJUSTES} aria-label="Volver a Ajustes"><ArrowLeft className="size-4" />Ajustes</Link></Button>
+        <BotonVolver onClick={() => navigate(AJUSTES)} aria-label="Volver a Ajustes">Ajustes</BotonVolver>
         {errorModulos}
         {active ? cargando && modulos.length === 0 ? <SectionSkeleton />
-            : !habilitada(active.id) ? <div className="space-y-4"><SectionHeading title={active.label} description="Activá el módulo para acceder a su configuración." /><Button asChild variant="outline"><Link to="/dashboard/modulos">Ver módulos<ChevronRight className="size-4" /></Link></Button></div>
+            : !habilitada(active.id) ? <Bloqueo titulo={active.label} descripcion="Activá el módulo para usar esta herramienta." accion="Ver módulos" onAccion={() => navigate('/dashboard/modulos')} />
             : <Suspense key={seccion} fallback={<SectionSkeleton />}>{ActiveSection && <ActiveSection />}</Suspense>
-          : <div className="space-y-4"><SectionHeading title="Sección no encontrada" description="Volvé a Ajustes para elegir qué configurar." /><Button asChild variant="outline"><Link to={AJUSTES}>Ir a Ajustes</Link></Button></div>}
+          : <Bloqueo titulo="No encontramos esta sección" descripcion="Volvé a Ajustes para elegir qué configurar." accion="Ir a Ajustes" onAccion={() => navigate(AJUSTES)} />}
       </SettingsNavigation>
     </main>
   }
 
-  return <main ref={contenidoRef} tabIndex={-1} className="mx-auto min-w-0 w-full max-w-3xl px-4 py-8 outline-none sm:px-6 lg:py-12">
+  return <main ref={contenidoRef} tabIndex={-1} className="mx-auto min-w-0 w-full max-w-2xl px-4 py-6 outline-none sm:px-6 lg:py-10">
     <SettingsNavigation>
-      <header className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-border/50 pb-7">
-        <div><h1 className="text-3xl font-semibold tracking-tight">Ajustes</h1><p className="mt-2 text-sm text-muted-foreground">Tu negocio, tus herramientas y tu cuenta.</p></div>
-        {link && <div className="flex max-w-full items-center gap-1 rounded-xl bg-muted/60 p-1">
-          <a href={link} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-2 px-3 py-2 text-sm font-medium"><Globe className="size-4 shrink-0 text-brand" /><span className="max-w-48 truncate">{hostLink}</span><ExternalLink className="size-3.5 shrink-0 text-muted-foreground" /></a>
-          <Button size="icon" variant="ghost" aria-label="Copiar link de mi tienda" onClick={async () => { try { await navigator.clipboard.writeText(link); toast.success('Link copiado') } catch { toast.error('No se pudo copiar el link') } }}><Copy className="size-4" /></Button>
-        </div>}
-      </header>
+      <TituloAjustes>Ajustes</TituloAjustes>
       {errorModulos}
-      <div className="space-y-10">
+      <div className="space-y-8">
+        <TuLocal />
         <General />
-        {herramientas.length > 0 && <section className="space-y-3">
-          <SectionHeading title="Herramientas" description="La configuración de los módulos que activaste." />
-          <div>{herramientas.map((s) => <AjusteRow key={s.id} titulo={s.label} oracion={s.descripcion} accionLabel="Abrir" onAccion={() => navigate(`${AJUSTES}/${s.id}`)} />)}</div>
-        </section>}
+        {herramientas.length > 0 && <Grupo titulo="Herramientas">
+          {herramientas.map((s) => <Fila key={s.id} icono={s.icono} color={s.color} titulo={s.label} onClick={() => navigate(`${AJUSTES}/${s.id}`)} />)}
+        </Grupo>}
         <Cuenta />
       </div>
     </SettingsNavigation>
   </main>
 }
 
-function SectionHeading({ title, description }: { title: string; description: string }) {
-  return <header className="space-y-1"><h2 className="text-lg font-medium">{title}</h2><p className="text-sm text-muted-foreground">{description}</p></header>
+/** Tarjeta de arriba, como la del Apple ID: el logo, el nombre y el link de la tienda. */
+function TuLocal() {
+  const restaurante = useRestauranteStore((s) => s.restaurante)
+  // `baseTienda` ya trae el dominio propio si el local lo tiene (o my.piru.app/<username>/).
+  // El literal queda sólo como fallback mientras el perfil todavía no cargó.
+  const link = restaurante?.baseTienda ?? (restaurante?.username ? `https://my.piru.app/${restaurante.username}` : null)
+  const host = link?.replace(/^https?:\/\//, '').replace(/\/$/, '') ?? null
+  const nombre = restaurante?.nombre?.trim() || 'Tu local'
+  const logo = restaurante?.imagenUrl
+  const copiar = async () => {
+    if (!link) return
+    try { await navigator.clipboard.writeText(link); toast.success('Link copiado') } catch { toast.error('No se pudo copiar el link') }
+  }
+  return <div className="flex items-center gap-4 rounded-xl bg-card p-4 shadow-[0_0_0_0.5px_rgb(0_0_0/0.08)] dark:shadow-none">
+    {logo
+      ? <img src={logo} alt="" className="size-14 shrink-0 rounded-full object-cover ring-1 ring-border" />
+      : <span aria-hidden className="grid size-14 shrink-0 place-items-center rounded-full bg-gradient-to-b from-orange-400 to-brand text-2xl font-semibold text-white">{nombre.charAt(0).toUpperCase()}</span>}
+    <div className="min-w-0 flex-1">
+      <p className="truncate text-[19px] font-semibold leading-tight text-foreground">{nombre}</p>
+      {link
+        ? <a href={link} target="_blank" rel="noreferrer" className="mt-0.5 block truncate text-[14px] text-brand hover:underline">{host}</a>
+        : <p className="mt-0.5 text-[14px] text-muted-foreground">Tu tienda todavía no tiene link</p>}
+    </div>
+    {link && <button type="button" aria-label="Copiar link de mi tienda" onClick={() => void copiar()} className="grid size-10 shrink-0 place-items-center rounded-full bg-muted text-foreground transition-colors hover:bg-muted/70"><Copy className="size-[17px]" /></button>}
+  </div>
+}
+
+function Bloqueo({ titulo, descripcion, accion, onAccion }: { titulo: string; descripcion: string; accion: string; onAccion: () => void }) {
+  return <div className="space-y-6">
+    <TituloAjustes descripcion={descripcion}>{titulo}</TituloAjustes>
+    <Grupo><Fila titulo={accion} tono="accion" onClick={onAccion} /></Grupo>
+  </div>
 }
