@@ -312,7 +312,8 @@ function DireccionLocal({ direccion, ubicado }: { direccion: string; ubicado: bo
 
 /** Dirección del local con el autocompletado de Google del panel. Se guarda sola al salir. */
 function CampoDireccionLocal({ autoFocus, onListo }: { autoFocus: boolean; onListo: () => void }) {
-  const { inputRef, direccion, onChange, geocodificada, guardar, status } = useDireccionAutocomplete()
+  const { inputRef, direccion, onChange, onKeyDown, geocodificada, guardar, eligiendo, status } =
+    useDireccionAutocomplete({ onSeleccion: onListo })
   useEffect(() => {
     if (autoFocus) inputRef.current?.focus()
   }, [autoFocus, inputRef])
@@ -327,15 +328,12 @@ function CampoDireccionLocal({ autoFocus, onListo }: { autoFocus: boolean; onLis
           value={direccion}
           onChange={(e) => onChange(e.target.value)}
           onBlur={() => {
+            // Si el blur es el clic en una sugerencia, cierra onSeleccion cuando llega el lugar.
+            if (eligiendo()) return
             guardar()
             if (direccion.trim()) window.setTimeout(onListo, 200)
           }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              e.currentTarget.blur()
-            }
-          }}
+          onKeyDown={onKeyDown}
           autoComplete="off"
           placeholder="Buscá la dirección exacta de tu local"
           className={cn('flex h-12 w-full rounded-xl border border-input bg-transparent pl-10 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50', geocodificada ? 'pr-24' : 'pr-3')}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback } from 'react'
+import { useEffect, useRef, useState, useCallback, type KeyboardEvent } from 'react'
 import { useRestauranteStore } from '@/store/restauranteStore'
 import { useOptimisticUpdate } from './useOptimisticUpdate'
 
@@ -30,10 +30,17 @@ function gmaps(): GMaps | undefined {
  * dirección/lat/lng (los 3 juntos). Movido desde Perfil.tsx.
  *
  * Uso: enganchar `inputRef` a un <input>, `value={direccion}`, `onChange`
- * al `onChange` del input, y llamar `guardar()` en onBlur. `status` alimenta
- * al <SavedIndicator/>. `geocodificada` indica si hay coordenadas válidas.
+ * al `onChange` del input, `onKeyDown` al onKeyDown y llamar `guardar()` en
+ * onBlur. `status` alimenta al <SavedIndicator/>. `geocodificada` indica si
+ * hay coordenadas válidas.
+ *
+ * Elegir una sugerencia se guarda sola (con coords) desde `place_changed`:
+ * el clic en la lista dispara el blur ANTES de que Google entregue el lugar,
+ * así que `guardar()` ignora ese blur (si no, guardaba el texto tipeado sin
+ * coordenadas y el campo se cerraba antes de que llegara el lugar).
+ * `onSeleccion` avisa cuando una sugerencia quedó guardada.
  */
-export function useDireccionAutocomplete() {
+export function useDireccionAutocomplete({ onSeleccion }: { onSeleccion?: () => void } = {}) {
   const restaurante = useRestauranteStore((s) => s.restaurante)
   const { run, status } = useOptimisticUpdate()
 
@@ -44,6 +51,11 @@ export function useDireccionAutocomplete() {
   const inputRef = useRef<HTMLInputElement>(null)
   const autocompleteRef = useRef<GAutocomplete | null>(null)
   const initedRef = useRef(false)
+  // true entre el mousedown en una sugerencia y su place_changed.
+  const eligiendoRef = useRef(false)
+  const onSeleccionRef = useRef(onSeleccion)
+  // El listener de Google se registra una vez: lee la versión actual por ref.
+  const guardarValoresRef = useRef<(texto: string) => void>(() => {})
 
   // Sembrar los valores actuales una sola vez, cuando carga el restaurante.
   useEffect(() => {
@@ -81,11 +93,15 @@ export function useDireccionAutocomplete() {
       ac.addListener('place_changed', () => {
         const place = ac.getPlace()
         const loc = place?.geometry?.location
+        eligiendoRef.current = false
         if (loc) {
-          setDireccionState(place.formatted_address || '')
+          const texto = place.formatted_address || inputRef.current?.value || ''
+          setDireccionState(texto)
           latRef.current = loc.lat()
           lngRef.current = loc.lng()
           setGeocodificada(true)
+          guardarValoresRef.current(texto)
+          onSeleccionRef.current?.()
         }
       })
       autocompleteRef.current = ac
@@ -104,31 +120,72 @@ export function useDireccionAutocomplete() {
     return () => clearInterval(interval)
   }, [])
 
+  // Marcar el clic en una sugerencia antes de que el input pierda el foco.
+  useEffect(() => {
+    const onMouseDown = (e: MouseEvent) => {
+      if ((e.target as Element | null)?.closest?.('.pac-container')) eligiendoRef.current = true
+    }
+    document.addEventListener('mousedown', onMouseDown, true)
+    return () => document.removeEventListener('mousedown', onMouseDown, true)
+  }, [])
+
   const onChange = useCallback((valor: string) => {
     setDireccionState(valor)
+    eligiendoRef.current = false
     latRef.current = null
     lngRef.current = null
     setGeocodificada(false)
   }, [])
 
-  const guardar = useCallback(() => {
-    const restauranteActual = useRestauranteStore.getState().restaurante
-    const previoTexto = restauranteActual?.direccionTexto || restauranteActual?.direccion || ''
-    const nuevoTexto = direccion.trim()
-    if (nuevoTexto === previoTexto) return
-    void run(
-      {
-        direccionTexto: nuevoTexto || null,
-        direccionLat: latRef.current != null ? String(latRef.current) : null,
-        direccionLng: lngRef.current != null ? String(lngRef.current) : null,
-      },
-      {
-        direccionTexto: nuevoTexto || null,
-        direccionLat: latRef.current,
-        direccionLng: lngRef.current,
-      }
-    )
-  }, [direccion, run])
+  const guardarValores = useCallback(
+    (texto: string) => {
+      const actual = useRestauranteStore.getState().restaurante
+      const previoTexto = actual?.direccionTexto || actual?.direccion || ''
+      const nuevoTexto = texto.trim()
+      const lat = latRef.current
+      const lng = lngRef.current
+      const previoLat = actual?.direccionLat ? parseFloat(actual.direccionLat) : null
+      const previoLng = actual?.direccionLng ? parseFloat(actual.direccionLng) : null
+      if (nuevoTexto === previoTexto && lat === previoLat && lng === previoLng) return
+      void run(
+        {
+          direccionTexto: nuevoTexto || null,
+          direccionLat: lat != null ? String(lat) : null,
+          direccionLng: lng != null ? String(lng) : null,
+        },
+        {
+          direccionTexto: nuevoTexto || null,
+          direccionLat: lat,
+          direccionLng: lng,
+        }
+      )
+    },
+    [run]
+  )
+  useEffect(() => {
+    guardarValoresRef.current = guardarValores
+    onSeleccionRef.current = onSeleccion
+  }, [guardarValores, onSeleccion])
 
-  return { inputRef, direccion, onChange, geocodificada, guardar, status }
+  /** Para onBlur. No hace nada si el blur vino de elegir una sugerencia. */
+  const guardar = useCallback(() => {
+    if (eligiendoRef.current) return
+    guardarValores(direccion)
+  }, [direccion, guardarValores])
+
+  /** Enter con una sugerencia resaltada la deja elegir a Google; si no, sale del campo. */
+  const onKeyDown = useCallback((e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter') return
+    e.preventDefault()
+    if (document.querySelector('.pac-container .pac-item-selected')) {
+      eligiendoRef.current = true
+      return
+    }
+    e.currentTarget.blur()
+  }, [])
+
+  /** true mientras se está eligiendo una sugerencia (el blur de ese clic no cuenta). */
+  const eligiendo = useCallback(() => eligiendoRef.current, [])
+
+  return { inputRef, direccion, onChange, onKeyDown, geocodificada, guardar, eligiendo, status }
 }

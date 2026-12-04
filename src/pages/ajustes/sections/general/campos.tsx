@@ -11,7 +11,7 @@ import { useModuloActivo } from '@/store/modulosStore'
 
 /** Dirección con autocomplete de Google + autosave onBlur. */
 export function DireccionField() {
-  const { inputRef, direccion, onChange, geocodificada, guardar, status } = useDireccionAutocomplete()
+  const { inputRef, direccion, onChange, onKeyDown, geocodificada, guardar, status } = useDireccionAutocomplete()
   return (
     <div className="space-y-1.5">
       <div className="flex items-center gap-2">
@@ -29,12 +29,7 @@ export function DireccionField() {
           value={direccion}
           onChange={(e) => onChange(e.target.value)}
           onBlur={guardar}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              e.currentTarget.blur()
-            }
-          }}
+          onKeyDown={onKeyDown}
           autoComplete="off"
           placeholder="Buscá la dirección exacta del local…"
           className="flex h-11 w-full rounded-md border border-input bg-transparent pl-9 pr-24 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
