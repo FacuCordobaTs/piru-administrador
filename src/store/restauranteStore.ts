@@ -124,6 +124,8 @@ export interface RestauranteData {
   orderGroupEnabled: boolean | null
   deliveryEnabled: boolean | null
   direccionSoloTexto: boolean | null
+  /** El envío lo cobra una cadetería externa: la tienda no suma envío y avisa "Se paga al cadete". */
+  envioCobraCadeteria: boolean | null
   takeawayEnabled: boolean | null
   permitirPedidosProgramados: boolean | null
   usarFranjasHorario: boolean | null

@@ -348,7 +348,10 @@ const PuntoDeVenta = forwardRef<PuntoDeVentaHandle, PuntoDeVentaProps>(function 
     const [deliveryFee, setDeliveryFee] = useState('')
     // Costo fijo de envío del restaurante (Ajustes → General): precarga los
     // pedidos de delivery nuevos para no volver a preguntar lo ya decidido.
-    const costoEnvioFijoNum = parseFloat(useRestauranteStore((s) => s.restaurante?.deliveryFee) ?? '') || 0
+    // Si el envío lo cobra la cadetería, el local no cobra envío: no hay nada que precargar.
+    const envioCobraCadeteria = useRestauranteStore((s) => s.restaurante?.envioCobraCadeteria === true)
+    const costoEnvioFijoGuardado = parseFloat(useRestauranteStore((s) => s.restaurante?.deliveryFee) ?? '') || 0
+    const costoEnvioFijoNum = envioCobraCadeteria ? 0 : costoEnvioFijoGuardado
     // El prefill se aplica una sola vez por borrador: si el cajero vacía el
     // costo a propósito (envío gratis puntual), no se vuelve a reponer.
     const prefillEnvioRef = useRef(false)

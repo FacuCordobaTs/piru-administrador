@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
-import { Check, Lock, Map as MapIcon, MapPin, Pencil, Store, Tag, Truck } from 'lucide-react'
+import { Bike, Check, Lock, Map as MapIcon, MapPin, Pencil, Store, Tag, Truck } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -32,11 +32,14 @@ const MiniMapaZonas = lazy(() => import('../zonas/MiniMapaZonas'))
  *        pide la dirección escrita, sin Google Maps.
  *      - **Por zonas** → `direccionSoloTexto = false` + zonas dibujadas. El checkout busca la
  *        dirección en Google Maps y cobra el precio de la zona donde cae.
+ *      - **Lo cobra la cadetería** → `direccionSoloTexto = true` + `envioCobraCadeteria = true`. El
+ *        local terceriza los envíos y la cadetería le cobra el viaje al cliente: la tienda no suma
+ *        envío al total, pide la dirección escrita y muestra "Se paga al cadete" en vez de "Gratis".
  *
  * Debajo, como extras, barrios privados y sucursales. Las URLs viejas (`?config=envio`,
  * `?config=barrios-privados`, `?config=zonas-especiales`, `?config=sucursales`) siguen andando.
  */
-type ModoEnvio = 'fijo' | 'zonas'
+type ModoEnvio = 'fijo' | 'zonas' | 'cadeteria'
 
 export default function Entregas() {
   const restaurante = useRestauranteStore((s) => s.restaurante)
@@ -55,6 +58,7 @@ export default function Entregas() {
   const delivery = useToggleAjuste('deliveryEnabled', restauranteApi.toggleDeliveryEnabled, { defaultOn: true })
   const takeaway = useToggleAjuste('takeawayEnabled', restauranteApi.toggleTakeawayEnabled, { defaultOn: true })
   const soloTexto = useAjuste('direccionSoloTexto')
+  const cadeteria = useAjuste('envioCobraCadeteria')
   const zonas = useZonas()
 
   const direccionLocal = restaurante?.direccionTexto?.trim() || restaurante?.direccion?.trim() || ''
@@ -66,14 +70,20 @@ export default function Entregas() {
   // El modo sale de lo guardado; "zonas" sin zonas dibujadas todavía es una elección a medias que
   // sólo se recuerda mientras la pantalla está abierta.
   const [modoElegido, setModoElegido] = useState<ModoEnvio | null>(null)
-  const modoGuardado: ModoEnvio | null = soloTexto.valor === true
-    ? 'fijo'
-    : (zonas.lista?.length ?? 0) > 0 ? 'zonas' : null
+  const modoGuardado: ModoEnvio | null = cadeteria.valor === true
+    ? 'cadeteria'
+    : soloTexto.valor === true
+      ? 'fijo'
+      : (zonas.lista?.length ?? 0) > 0 ? 'zonas' : null
   const modo = modoElegido ?? modoGuardado
 
   const elegirModo = (nuevo: ModoEnvio) => {
     setModoElegido(nuevo)
-    void soloTexto.guardar(nuevo === 'fijo')
+    // La cadetería también usa la dirección escrita: sin zonas no hace falta Google Maps.
+    const textoNuevo = nuevo !== 'zonas'
+    const cadeteriaNueva = nuevo === 'cadeteria'
+    if (soloTexto.valor !== textoNuevo) void soloTexto.guardar(textoNuevo)
+    if ((cadeteria.valor === true) !== cadeteriaNueva) void cadeteria.guardar(cadeteriaNueva)
     if (nuevo === 'fijo') window.setTimeout(() => costoRef.current?.focus(), 50)
   }
 
@@ -85,7 +95,7 @@ export default function Entregas() {
   }, [multisucursalActiva, searchParams, navigate])
 
   const paso1Hecho = Boolean(direccionLocal) && localUbicado
-  const paso2Hecho = !delivery.checked || modo === 'fijo' || (modo === 'zonas' && (zonas.lista?.length ?? 0) > 0)
+  const paso2Hecho = !delivery.checked || modo === 'fijo' || modo === 'cadeteria' || (modo === 'zonas' && (zonas.lista?.length ?? 0) > 0)
   // Sin dirección y sin nada elegido, el delivery espera al paso 1: primero dónde estás.
   const deliveryBloqueado = !direccionLocal && modoGuardado === null
   const nadaActivo = !delivery.checked && !takeaway.checked
@@ -141,9 +151,9 @@ export default function Entregas() {
             <div className="space-y-4">
               <div className="flex items-center gap-2">
                 <p className="text-sm font-medium text-foreground">¿Cuánto cobrás el envío?</p>
-                <SavedIndicator status={soloTexto.status} />
+                <SavedIndicator status={cadeteria.status === 'idle' ? soloTexto.status : cadeteria.status} />
               </div>
-              <div role="radiogroup" aria-label="Cómo cobrás el envío" className="grid gap-3 sm:grid-cols-2">
+              <div role="radiogroup" aria-label="Cómo cobrás el envío" className="grid gap-3 sm:grid-cols-3">
                 <OpcionEnvio
                   activo={modo === 'fijo'}
                   onClick={() => elegirModo('fijo')}
@@ -158,11 +168,19 @@ export default function Entregas() {
                   titulo="Precio por zona"
                   descripcion="Dibujás zonas en el mapa. Tu cliente busca su dirección en Google Maps."
                 />
+                <OpcionEnvio
+                  activo={modo === 'cadeteria'}
+                  onClick={() => elegirModo('cadeteria')}
+                  icon={<Bike className="size-5" />}
+                  titulo="Lo cobra la cadetería"
+                  descripcion="Tercerizás los envíos y la cadetería le cobra el viaje a tu cliente."
+                />
               </div>
 
               {modo === 'fijo' && (
                 <PanelFijo costoRef={costoRef} zonasGuardadas={zonas.lista?.length ?? 0} />
               )}
+              {modo === 'cadeteria' && <PanelCadeteria />}
               {modo === 'zonas' && (
                 <PanelZonas
                   zonas={zonas.lista}
@@ -470,6 +488,25 @@ function PanelFijo({ costoRef, zonasGuardadas }: { costoRef: React.RefObject<HTM
       <p className="text-xs text-muted-foreground">
         Dejalo en 0 para envío gratis. Se cobra en la tienda y en el punto de venta.
         {zonasGuardadas > 0 && ` Tus ${zonasGuardadas} ${zonasGuardadas === 1 ? 'zona queda guardada' : 'zonas quedan guardadas'} pero no se usa${zonasGuardadas === 1 ? '' : 'n'} mientras cobres un mismo precio.`}
+      </p>
+    </div>
+  )
+}
+
+function PanelCadeteria() {
+  return (
+    <div className="space-y-3 rounded-2xl border bg-muted/30 p-4">
+      <div className="flex flex-wrap items-end gap-4">
+        <p className="min-w-[200px] flex-1 text-sm text-foreground">
+          Tu tienda no cobra el envío: tu cliente escribe su dirección y le paga el viaje al cadete cuando recibe el pedido.
+        </p>
+        <VistaCliente>
+          <span className="flex items-center gap-1.5 text-muted-foreground"><Truck className="size-3.5" /> Envío</span>
+          <span className="font-semibold text-foreground">Se paga al cadete</span>
+        </VistaCliente>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Así figura en la tienda y en el pedido que te llega por WhatsApp, para que nadie lo confunda con envío gratis.
       </p>
     </div>
   )
