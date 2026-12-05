@@ -16,7 +16,7 @@ interface DeliveryItem {
     id: number; productoId: number; cantidad: number; precioUnitario: string;
     nombreProducto: string; imagenUrl: string | null;
     ingredientesExcluidos: number[]; ingredientesExcluidosNombres?: string[];
-    agregados?: any; varianteNombre?: string; varianteSecundariaNombre?: string; clienteNombre?: string | null; nota?: string | null;
+    agregados?: any; varianteNombre?: string; varianteSecundariaNombre?: string; variantesExtra?: unknown; clienteNombre?: string | null; nota?: string | null;
     categoriaEsBebida?: boolean;
 }
 interface UnifiedPedido {

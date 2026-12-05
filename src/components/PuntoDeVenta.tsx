@@ -26,8 +26,8 @@ import { PosMovil } from '@/components/pos-movil/PosMovil'
 import { PosPendientes } from '@/components/pos-movil/PosPendientes'
 import { PosSelectorProducto } from '@/components/pos-movil/PosSelectorProducto'
 import {
-    esPantallaTactil, filtrarProductos, opcionesDeBebida, productoTieneOpciones, useVentanaCompacta,
-    type OpcionBebida, type PasoPedidoPos, type PosAccionExtra, type PosItemVista, type PosPedidoAcciones, type PosPedidoDatos,
+    esPantallaTactil, filtrarProductos, gruposExtraDe, leerVariantesExtra, opcionesDeBebida, productoTieneOpciones, useVentanaCompacta, variantesExtraElegidas,
+    type OpcionBebida, type VarianteExtraElegida, type PasoPedidoPos, type PosAccionExtra, type PosItemVista, type PosPedidoAcciones, type PosPedidoDatos,
 } from '@/components/pos-movil/posMovilLib'
 import { X, Search, Plus, Banknote, CreditCard, Landmark, Smartphone } from 'lucide-react'
 
@@ -42,6 +42,8 @@ interface CartItem {
     varianteNombre?: string
     varianteSecundariaId?: number
     varianteSecundariaNombre?: string
+    /** Opciones de los grupos 3, 4…, ordenadas por grupo. Su precio ya está en `precioBase`. */
+    variantesExtra?: VarianteExtraElegida[]
     precioBase: number
     ingredientesExcluidos: number[]
     agregados: Array<{ id: number; nombre: string; precio: string }>
@@ -68,6 +70,7 @@ export interface PosDraftItem {
     nombre: string
     varianteNombre?: string
     varianteSecundariaNombre?: string
+    variantesExtra?: VarianteExtraElegida[]
     ingredientesExcluidosNombres?: string[]
     /** Extras aplicados: la comanda sin conexión los imprime como "CON: +...". */
     agregados?: Array<{ nombre: string }>
@@ -120,6 +123,7 @@ export interface PosEditablePedido {
         varianteNombre?: string | null
         varianteSecundariaId?: number | null
         varianteSecundariaNombre?: string | null
+        variantesExtra?: VarianteExtraElegida[] | null
         cantidad: number
         cantidadImpresa?: number
         precioUnitario: string | number
@@ -232,6 +236,7 @@ interface PedidoSignatureValues {
         productoId: number
         varianteId?: number | null
         varianteSecundariaId?: number | null
+        variantesExtra?: unknown
         cantidad: number
         ingredientesExcluidos?: number[] | null
         agregados?: unknown
@@ -269,6 +274,7 @@ const pedidoSignature = (values: PedidoSignatureValues) => JSON.stringify({
         productoId: item.productoId,
         varianteId: item.varianteId ?? null,
         varianteSecundariaId: item.varianteSecundariaId ?? null,
+        variantesExtraIds: leerVariantesExtra(item.variantesExtra).map((v) => v.id),
         cantidad: item.cantidad,
         ingredientesExcluidos: item.ingredientesExcluidos ?? [],
         agregados: normalizeAgregadosForSignature(item.agregados),
@@ -509,6 +515,7 @@ const PuntoDeVenta = forwardRef<PuntoDeVentaHandle, PuntoDeVentaProps>(function 
                     varianteNombre: item.varianteNombre ?? undefined,
                     varianteSecundariaId: item.varianteSecundariaId ?? undefined,
                     varianteSecundariaNombre: item.varianteSecundariaNombre ?? undefined,
+                    variantesExtra: leerVariantesExtra(item.variantesExtra),
                     precioBase: Math.max(0, precioUnitario - agregados.reduce((sum, agregado) => sum + (Number(agregado.precio) || 0), 0)),
                     ingredientesExcluidos: Array.isArray(item.ingredientesExcluidos) ? item.ingredientesExcluidos : [],
                     agregados,
@@ -781,6 +788,7 @@ const PuntoDeVenta = forwardRef<PuntoDeVentaHandle, PuntoDeVentaProps>(function 
             nombre: it.nombre,
             varianteNombre: it.varianteNombre,
             varianteSecundariaNombre: it.varianteSecundariaNombre,
+            variantesExtra: it.variantesExtra,
             ingredientesExcluidosNombres: productos
                 .find((producto) => producto.id === it.productoId)
                 ?.ingredientes
@@ -813,13 +821,15 @@ const PuntoDeVenta = forwardRef<PuntoDeVentaHandle, PuntoDeVentaProps>(function 
         ingredientesExcluidos: number[] = [],
         /** Tablet: bebida elegida junto al producto. Entra como una fila propia, justo después. */
         bebida?: OpcionBebida,
+        variantesExtra: VarianteExtraElegida[] = [],
     ) => {
         if (submitting) return
         // Un producto idéntico (misma variante, extras e ingredientes, sin nota) suma cantidad en su fila:
         // la comanda muestra "3× Clásica" y no tres filas iguales. Las filas ya guardadas en el servidor
         // (mesas, edición) no se tocan, para que "Imprimir nuevos" siga sabiendo qué es nuevo.
-        const firma = (fila: Pick<CartItem, 'productoId' | 'varianteId' | 'varianteSecundariaId' | 'agregados' | 'ingredientesExcluidos'>) => [
+        const firma = (fila: Pick<CartItem, 'productoId' | 'varianteId' | 'varianteSecundariaId' | 'variantesExtra' | 'agregados' | 'ingredientesExcluidos'>) => [
             fila.productoId, fila.varianteId ?? '', fila.varianteSecundariaId ?? '',
+            (fila.variantesExtra ?? []).map((v) => v.id).sort((a, b) => a - b).join(','),
             fila.agregados.map((agregado) => agregado.id).sort((a, b) => a - b).join(','),
             [...fila.ingredientesExcluidos].sort((a, b) => a - b).join(','),
         ].join('|')
@@ -829,6 +839,7 @@ const PuntoDeVenta = forwardRef<PuntoDeVentaHandle, PuntoDeVentaProps>(function 
             secundariaFila?: { id: number; nombre: string; precio: string },
             agregadosFila: CartItem['agregados'] = [],
             excluidosFila: number[] = [],
+            extraFila: VarianteExtraElegida[] = [],
         ): CartItem => ({
             key: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
             productoId: productoFila.id,
@@ -837,13 +848,15 @@ const PuntoDeVenta = forwardRef<PuntoDeVentaHandle, PuntoDeVentaProps>(function 
             varianteNombre: varianteFila?.nombre,
             varianteSecundariaId: secundariaFila?.id,
             varianteSecundariaNombre: secundariaFila?.nombre,
-            precioBase: (varianteFila ? parseFloat(varianteFila.precio) : parseFloat(productoFila.precio)) + (secundariaFila ? parseFloat(secundariaFila.precio) : 0),
+            variantesExtra: extraFila.length ? extraFila : undefined,
+            precioBase: (varianteFila ? parseFloat(varianteFila.precio) : parseFloat(productoFila.precio)) + (secundariaFila ? parseFloat(secundariaFila.precio) : 0)
+                + extraFila.reduce((suma, v) => suma + v.precio, 0),
             ingredientesExcluidos: excluidosFila,
             agregados: agregadosFila,
             cantidad: 1,
         })
-        const filas = [nuevaFila(producto, variante, varianteSecundaria, agregados, ingredientesExcluidos)]
-        if (bebida) filas.push(nuevaFila(bebida.producto, bebida.variante, bebida.varianteSecundaria))
+        const filas = [nuevaFila(producto, variante, varianteSecundaria, agregados, ingredientesExcluidos, variantesExtra)]
+        if (bebida) filas.push(nuevaFila(bebida.producto, bebida.variante, bebida.varianteSecundaria, [], [], bebida.variantesExtra))
         setCart((prev) => filas.reduce((carrito, fila) => {
             const igual = carrito.findIndex((actual) => actual.serverItemId == null && !actual.nota && firma(actual) === firma(fila))
             return igual < 0 ? [...carrito, fila] : carrito.map((actual, i) => i === igual ? { ...actual, cantidad: actual.cantidad + 1 } : actual)
@@ -866,7 +879,7 @@ const PuntoDeVenta = forwardRef<PuntoDeVentaHandle, PuntoDeVentaProps>(function 
 
     const handleProductClick = (producto: Producto, anchor: DOMRect) => {
         onStartDraft?.()
-        const tieneVariantes = (producto.variantes?.length ?? 0) > 0 || (producto.variantesSecundarias?.length ?? 0) > 0
+        const tieneVariantes = productoTieneOpciones(producto)
         // Durante la carga sólo las variantes requieren elegir una opción. Los
         // ingredientes y extras se ajustan después, desde la edición del ítem
         // agregado en la comanda.
@@ -941,6 +954,7 @@ const PuntoDeVenta = forwardRef<PuntoDeVentaHandle, PuntoDeVentaProps>(function 
         varianteNombre: it.varianteNombre ?? null,
         varianteSecundariaId: it.varianteSecundariaId ?? null,
         varianteSecundariaNombre: it.varianteSecundariaNombre ?? null,
+        variantesExtra: it.variantesExtra ?? null,
         cantidad: it.cantidad,
         precioUnitario: itemUnitPrice(it),
         ingredientesExcluidos: it.ingredientesExcluidos,
@@ -978,6 +992,7 @@ const PuntoDeVenta = forwardRef<PuntoDeVentaHandle, PuntoDeVentaProps>(function 
             nombreProducto: it.nombre,
             varianteNombre: it.varianteNombre,
             varianteSecundariaNombre: it.varianteSecundariaNombre,
+            variantesExtra: it.variantesExtra,
             ingredientesExcluidosNombres: it.ingredientesExcluidosNombres,
             agregados: it.agregados,
             categoriaEsBebida: it.categoriaEsBebida,
@@ -1061,6 +1076,7 @@ const PuntoDeVenta = forwardRef<PuntoDeVentaHandle, PuntoDeVentaProps>(function 
             productoId: it.productoId,
             varianteId: it.varianteId,
             varianteSecundariaId: it.varianteSecundariaId,
+            variantesExtraIds: it.variantesExtra?.length ? it.variantesExtra.map((v) => v.id) : undefined,
             cantidad: it.cantidad,
             ingredientesExcluidos: it.ingredientesExcluidos.length ? it.ingredientesExcluidos : undefined,
             agregados: it.agregados.length ? it.agregados : undefined,
@@ -1337,6 +1353,7 @@ const PuntoDeVenta = forwardRef<PuntoDeVentaHandle, PuntoDeVentaProps>(function 
             nombre: it.nombre,
             varianteNombre: it.varianteNombre,
             varianteSecundariaNombre: it.varianteSecundariaNombre,
+            variantesExtraNombres: it.variantesExtra?.map((v) => v.nombre),
             agregadosNombres: it.agregados.map((agregado) => agregado.nombre),
             ingredientesExcluidosNombres: producto?.ingredientes
                 ?.filter((ingrediente) => it.ingredientesExcluidos.includes(ingrediente.id))
@@ -1546,14 +1563,15 @@ const PuntoDeVenta = forwardRef<PuntoDeVentaHandle, PuntoDeVentaProps>(function 
                         anchor={configProducto.anchor}
                         onClose={() => setConfigProducto(null)}
                         initialItem={configProducto.initialItem}
-                        onConfirm={(variante, varianteSecundaria, agregados, ingredientesExcluidos) => {
-                            addToCart(configProducto.producto, variante, varianteSecundaria, agregados, ingredientesExcluidos)
+                        onConfirm={(variante, varianteSecundaria, agregados, ingredientesExcluidos, variantesExtra) => {
+                            addToCart(configProducto.producto, variante, varianteSecundaria, agregados, ingredientesExcluidos, undefined, variantesExtra)
                             setConfigProducto(null)
                         }}
-                        onChange={configProducto.editKey ? (variante, varianteSecundaria, agregados, ingredientesExcluidos) => {
+                        onChange={configProducto.editKey ? (variante, varianteSecundaria, agregados, ingredientesExcluidos, variantesExtra) => {
                             const precioBase = (variante ? parseFloat(variante.precio) : parseFloat(configProducto.producto.precio)) + (varianteSecundaria ? parseFloat(varianteSecundaria.precio) : 0)
+                                + variantesExtra.reduce((suma, v) => suma + v.precio, 0)
                             setCart((prev) => prev.map((item) => item.key === configProducto.editKey ? {
-                                ...item, varianteId: variante?.id, varianteNombre: variante?.nombre, varianteSecundariaId: varianteSecundaria?.id, varianteSecundariaNombre: varianteSecundaria?.nombre, precioBase, agregados, ingredientesExcluidos,
+                                ...item, varianteId: variante?.id, varianteNombre: variante?.nombre, varianteSecundariaId: varianteSecundaria?.id, varianteSecundariaNombre: varianteSecundaria?.nombre, variantesExtra: variantesExtra.length ? variantesExtra : undefined, precioBase, agregados, ingredientesExcluidos,
                             } : item))
                         } : undefined}
                     />
@@ -1627,8 +1645,8 @@ const PuntoDeVenta = forwardRef<PuntoDeVentaHandle, PuntoDeVentaProps>(function 
                     producto={configProducto.producto}
                     bebidas={bebidasActivas}
                     onCerrar={() => setConfigProducto(null)}
-                    onAgregar={({ variante, varianteSecundaria, agregados, bebida, ingredientesExcluidos }) => {
-                        addToCart(configProducto.producto, variante, varianteSecundaria, agregados, ingredientesExcluidos ?? [], bebida)
+                    onAgregar={({ variante, varianteSecundaria, variantesExtra, agregados, bebida, ingredientesExcluidos }) => {
+                        addToCart(configProducto.producto, variante, varianteSecundaria, agregados, ingredientesExcluidos ?? [], bebida, variantesExtra ?? [])
                         setConfigProducto(null)
                     }}
                 />
@@ -1642,14 +1660,15 @@ const PuntoDeVenta = forwardRef<PuntoDeVentaHandle, PuntoDeVentaProps>(function 
                     anchor={configProducto.anchor}
                     onClose={() => setConfigProducto(null)}
                     initialItem={configProducto.initialItem}
-                    onConfirm={(variante, varianteSecundaria, agregados, ingredientesExcluidos) => {
-                        addToCart(configProducto.producto, variante, varianteSecundaria, agregados, ingredientesExcluidos)
+                    onConfirm={(variante, varianteSecundaria, agregados, ingredientesExcluidos, variantesExtra) => {
+                        addToCart(configProducto.producto, variante, varianteSecundaria, agregados, ingredientesExcluidos, undefined, variantesExtra)
                         setConfigProducto(null)
                     }}
-                    onChange={configProducto.editKey ? (variante, varianteSecundaria, agregados, ingredientesExcluidos) => {
+                    onChange={configProducto.editKey ? (variante, varianteSecundaria, agregados, ingredientesExcluidos, variantesExtra) => {
                         const precioBase = (variante ? parseFloat(variante.precio) : parseFloat(configProducto.producto.precio)) + (varianteSecundaria ? parseFloat(varianteSecundaria.precio) : 0)
+                                + variantesExtra.reduce((suma, v) => suma + v.precio, 0)
                         setCart((prev) => prev.map((item) => item.key === configProducto.editKey ? {
-                            ...item, varianteId: variante?.id, varianteNombre: variante?.nombre, varianteSecundariaId: varianteSecundaria?.id, varianteSecundariaNombre: varianteSecundaria?.nombre, precioBase, agregados, ingredientesExcluidos,
+                            ...item, varianteId: variante?.id, varianteNombre: variante?.nombre, varianteSecundariaId: varianteSecundaria?.id, varianteSecundariaNombre: varianteSecundaria?.nombre, variantesExtra: variantesExtra.length ? variantesExtra : undefined, precioBase, agregados, ingredientesExcluidos,
                         } : item))
                     } : undefined}
                 />
@@ -1685,18 +1704,23 @@ function ProductConfigOverlay({
         variante: { id: number; nombre: string; precio: string } | undefined,
         varianteSecundaria: { id: number; nombre: string; precio: string } | undefined,
         agregados: Array<{ id: number; nombre: string; precio: string }>,
-        ingredientesExcluidos: number[]
+        ingredientesExcluidos: number[],
+        variantesExtra: VarianteExtraElegida[]
     ) => void
     onChange?: (
         variante: { id: number; nombre: string; precio: string } | undefined,
         varianteSecundaria: { id: number; nombre: string; precio: string } | undefined,
         agregados: Array<{ id: number; nombre: string; precio: string }>,
-        ingredientesExcluidos: number[]
+        ingredientesExcluidos: number[],
+        variantesExtra: VarianteExtraElegida[]
     ) => void
 }) {
     const dialogRef = useRef<HTMLDivElement>(null)
     const variantes = producto.variantes ?? []
     const variantesSecundarias = producto.variantesSecundarias ?? []
+    const gruposExtra = gruposExtraDe(producto)
+    // Como la segunda variante, cada grupo extra obliga a pasar por el botón "Agregar".
+    const hayPasosObligatorios = variantesSecundarias.length > 0 || gruposExtra.length > 0
     const ingredientes = producto.ingredientes ?? []
     const agregadosDisp = producto.agregados ?? []
     // Los ingredientes y extras se modifican sobre un ítem ya agregado. Al
@@ -1705,6 +1729,10 @@ function ProductConfigOverlay({
     const mostrarExtras = !!initialItem && agregadosDisp.length > 0
     const [varianteId, setVarianteId] = useState<number | null>(initialItem?.varianteId ?? (variantes.length > 0 ? variantes[0].id : null))
     const [varianteSecundariaId, setVarianteSecundariaId] = useState<number | null>(initialItem?.varianteSecundariaId ?? (variantesSecundarias.length > 0 ? variantesSecundarias[0].id : null))
+    const [extraElegidas, setExtraElegidas] = useState<Record<number, number>>(() => {
+        const previas = new Map((initialItem?.variantesExtra ?? []).map((v) => [v.grupo, v.id]))
+        return Object.fromEntries(gruposExtra.map((grupo) => [grupo.grupo, previas.get(grupo.grupo) ?? grupo.opciones[0].id]))
+    })
     const [ingredientesExcluidos, setIngredientesExcluidos] = useState<number[]>(initialItem?.ingredientesExcluidos ?? [])
     const [agregadosSel, setAgregadosSel] = useState<number[]>(initialItem?.agregados.map((agregado) => agregado.id) ?? [])
     const [isCompact, setIsCompact] = useState(() => typeof window !== 'undefined' && window.innerWidth < 640)
@@ -1726,11 +1754,12 @@ function ProductConfigOverlay({
 
     const variante = variantes.find((v) => v.id === varianteId)
     const varianteSecundaria = variantesSecundarias.find((v) => v.id === varianteSecundariaId)
+    const variantesExtra = variantesExtraElegidas(producto, extraElegidas)
     const agregadosObj = agregadosDisp.filter((a) => agregadosSel.includes(a.id))
     const confirmarVariante = (seleccionada: typeof variantes[number]) => {
-        if (variantesSecundarias.length > 0 && !initialItem) return
-        if (initialItem && onChange) onChange(seleccionada, varianteSecundaria, agregadosObj, ingredientesExcluidos)
-        else onConfirm(seleccionada, varianteSecundaria, agregadosObj, ingredientesExcluidos)
+        if (hayPasosObligatorios && !initialItem) return
+        if (initialItem && onChange) onChange(seleccionada, varianteSecundaria, agregadosObj, ingredientesExcluidos, variantesExtra)
+        else onConfirm(seleccionada, varianteSecundaria, agregadosObj, ingredientesExcluidos, variantesExtra)
     }
 
     useEffect(() => {
@@ -1762,11 +1791,12 @@ function ProductConfigOverlay({
 
         window.addEventListener('keydown', onKeyDown)
         return () => window.removeEventListener('keydown', onKeyDown)
-    }, [variantes, varianteId, agregadosObj, ingredientesExcluidos])
+    }, [variantes, varianteId, agregadosObj, ingredientesExcluidos, variantesExtra])
 
     const columnasConfiguracion = [
         variantes.length > 0,
         variantesSecundarias.length > 0,
+        ...gruposExtra.map(() => true),
         mostrarIngredientes,
         mostrarExtras,
     ].filter(Boolean).length
@@ -1792,7 +1822,7 @@ function ProductConfigOverlay({
     const fila = tactil ? 'px-4 py-3.5 text-[15px]' : 'px-3 py-2.5 text-sm'
     // Con un toque la variante se agrega sola: resaltar una "por defecto" sólo confundiría al dedo.
     // El teclado (Enter sobre la resaltada) y los pasos que exigen elegir sí la necesitan.
-    const resaltarVariante = !tactil || !!initialItem || variantesSecundarias.length > 0
+    const resaltarVariante = !tactil || !!initialItem || hayPasosObligatorios
 
     return (
         <div
@@ -1862,7 +1892,7 @@ function ProductConfigOverlay({
                                         key={v.id}
                                         onClick={() => {
                                             setVarianteSecundariaId(v.id)
-                                            if (initialItem && onChange) onChange(variante, v, agregadosObj, ingredientesExcluidos)
+                                            if (initialItem && onChange) onChange(variante, v, agregadosObj, ingredientesExcluidos, variantesExtra)
                                         }}
                                         className={cn(`w-full flex items-center justify-between rounded-xl border transition-colors ${fila}`,
                                             varianteSecundariaId === v.id ? 'border-[#FF7A00] bg-[#FF7A00]/10 text-[#FF7A00] font-semibold' : 'border-border hover:bg-accent')}
@@ -1874,6 +1904,28 @@ function ProductConfigOverlay({
                             </div>
                         </div>
                     )}
+                    {gruposExtra.map((grupo) => (
+                        <div key={grupo.grupo}>
+                            <Label className="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-2 block">{grupo.titulo || `Variante ${grupo.grupo}`}</Label>
+                            <div className="space-y-1.5">
+                                {grupo.opciones.map((v) => (
+                                    <button
+                                        key={v.id}
+                                        onClick={() => {
+                                            const next = { ...extraElegidas, [grupo.grupo]: v.id }
+                                            setExtraElegidas(next)
+                                            if (initialItem && onChange) onChange(variante, varianteSecundaria, agregadosObj, ingredientesExcluidos, variantesExtraElegidas(producto, next))
+                                        }}
+                                        className={cn(`w-full flex items-center justify-between rounded-xl border transition-colors ${fila}`,
+                                            extraElegidas[grupo.grupo] === v.id ? 'border-[#FF7A00] bg-[#FF7A00]/10 text-[#FF7A00] font-semibold' : 'border-border hover:bg-accent')}
+                                    >
+                                        <span>{v.nombre}</span>
+                                        <span className="font-bold">{Number(v.precio) > 0 ? `+$${Number(v.precio).toLocaleString('es-AR')}` : 'Sin adicional'}</span>
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    ))}
                     {mostrarIngredientes && (
                         <div>
                             <Label className="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-2 block">Ingredientes</Label>
@@ -1885,7 +1937,7 @@ function ProductConfigOverlay({
                                         onClick={() => {
                                             const next = excluido ? ingredientesExcluidos.filter((id) => id !== ingrediente.id) : [...ingredientesExcluidos, ingrediente.id]
                                             setIngredientesExcluidos(next)
-                                            if (initialItem && onChange) onChange(variante, varianteSecundaria, agregadosObj, next)
+                                            if (initialItem && onChange) onChange(variante, varianteSecundaria, agregadosObj, next, variantesExtra)
                                         }}
                                         className={cn(`w-full flex items-center rounded-xl border transition-colors ${fila}`, excluido ? 'border-transparent bg-transparent text-muted-foreground/50 line-through hover:bg-muted/40' : 'border-[#FF7A00] bg-[#FF7A00]/10 text-[#FF7A00] hover:bg-[#FF7A00]/20')}
                                     >
@@ -1907,7 +1959,7 @@ function ProductConfigOverlay({
                                             onClick={() => {
                                                 const next = sel ? agregadosSel.filter((id) => id !== a.id) : [...agregadosSel, a.id]
                                                 setAgregadosSel(next)
-                                                if (initialItem && onChange) onChange(variante, varianteSecundaria, agregadosDisp.filter((item) => next.includes(item.id)), ingredientesExcluidos)
+                                                if (initialItem && onChange) onChange(variante, varianteSecundaria, agregadosDisp.filter((item) => next.includes(item.id)), ingredientesExcluidos, variantesExtra)
                                             }}
                                             className={cn(`w-full flex items-center justify-between rounded-xl border transition-colors ${fila}`,
                                                 sel ? 'border-emerald-500 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-semibold' : 'border-border hover:bg-accent')}
@@ -1927,10 +1979,10 @@ function ProductConfigOverlay({
                     )}
                     </div>
                 </div>
-                {(!initialItem && (variantes.length === 0 || variantesSecundarias.length > 0)) && (
+                {(!initialItem && (variantes.length === 0 || hayPasosObligatorios)) && (
                     <div className="p-4 border-t border-border">
                         <div className="flex gap-2">
-                            <Button onClick={() => onConfirm(variante, varianteSecundaria, agregadosObj, ingredientesExcluidos)} className={cn('flex-1 rounded-xl bg-[#FF7A00] hover:bg-[#E66E00] text-white font-bold', tactil ? 'h-12 text-base' : 'h-11')}>
+                            <Button onClick={() => onConfirm(variante, varianteSecundaria, agregadosObj, ingredientesExcluidos, variantesExtra)} className={cn('flex-1 rounded-xl bg-[#FF7A00] hover:bg-[#E66E00] text-white font-bold', tactil ? 'h-12 text-base' : 'h-11')}>
                                 Agregar
                             </Button>
                         </div>

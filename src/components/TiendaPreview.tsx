@@ -15,6 +15,7 @@ export type PreviewProduct = { id: number; nombre: string; descripcion?: string 
   variantes?: OpcionPreview[]; variantesSecundarias?: OpcionPreview[]; agregadosPrimarios?: OpcionPreview[]; agregadosSecundarios?: OpcionPreview[];
   ingredientes?: { id: number; nombre: string }[]; permiteNota?: boolean; tituloNota?: string;
   tituloVariantesPrimarias?: string; tituloVariantesSecundarias?: string; tituloExtrasPrimarios?: string; tituloExtrasSecundarios?: string;
+  gruposVariantesExtra?: { grupo: number; titulo: string; opciones: OpcionPreview[] }[];
 }
 export type PreviewItem = PedidoUnificadoItemInput
 type CartLine = { uid: string; item: PreviewItem; precio: number; detalle: string }
@@ -57,6 +58,7 @@ export function TiendaPreview({
   const [detalle, setDetalle] = useState<PreviewProduct | null>(null)
   const [varianteId, setVarianteId] = useState<number | undefined>()
   const [varianteSecundariaId, setVarianteSecundariaId] = useState<number | undefined>()
+  const [extraIds, setExtraIds] = useState<Record<number, number>>({}) // grupo extra → opción
   const [extras, setExtras] = useState<OpcionPreview[]>([])
   const [excluidos, setExcluidos] = useState<number[]>([])
   const [notaProducto, setNotaProducto] = useState('')
@@ -91,20 +93,24 @@ export function TiendaPreview({
 
   const money = (n: number) => `$${n.toLocaleString('es-AR')}`
 
+  const opcionesExtra = (detalle?.gruposVariantesExtra ?? []).flatMap(g => g.opciones.filter(o => o.id === extraIds[g.grupo]))
   const precioDetalle = detalle ? Number(detalle.variantes?.find(v => v.id === varianteId)?.precio ?? detalle.precio)
     + Number(detalle.variantesSecundarias?.find(v => v.id === varianteSecundariaId)?.precio ?? 0)
+    + opcionesExtra.reduce((sum, o) => sum + Number(o.precio), 0)
     + extras.reduce((sum, ex) => sum + Number(ex.precio), 0) : 0
   const removeLine = (uid: string) => setCart(c => c.filter(l => l.uid !== uid))
   const abrirDetalle = (p: PreviewProduct) => {
     setDetalle(p); setAddCount(0); setVarianteId(p.variantes?.[0]?.id); setVarianteSecundariaId(p.variantesSecundarias?.[0]?.id)
+    setExtraIds(Object.fromEntries((p.gruposVariantesExtra ?? []).filter(g => g.opciones.length).map(g => [g.grupo, g.opciones[0].id])))
     setExtras([]); setExcluidos([]); setNotaProducto('')
   }
   const cerrarDetalle = () => setDetalle(null)
   const agregarDesdeDetalle = () => {
     if (!detalle) return
     const item: PreviewItem = { productoId: detalle.id, cantidad: 1, varianteId, varianteSecundariaId,
+      variantesExtraIds: opcionesExtra.length ? opcionesExtra.map(o => o.id) : undefined,
       agregados: extras, ingredientesExcluidos: excluidos, nota: notaProducto || undefined }
-    const resumen = [detalle.variantes?.find(v => v.id === varianteId)?.nombre, detalle.variantesSecundarias?.find(v => v.id === varianteSecundariaId)?.nombre, ...extras.map(ex => ex.nombre)].filter(Boolean).join(' · ')
+    const resumen = [detalle.variantes?.find(v => v.id === varianteId)?.nombre, detalle.variantesSecundarias?.find(v => v.id === varianteSecundariaId)?.nombre, ...opcionesExtra.map(o => o.nombre), ...extras.map(ex => ex.nombre)].filter(Boolean).join(' · ')
     setCart(c => [...c, { uid: crypto.randomUUID(), item, precio: precioDetalle, detalle: resumen }])
     setAddCount(c => c + 1)
   }
@@ -280,6 +286,14 @@ export function TiendaPreview({
                     </select>
                   </label>
                 ) : null)}
+                {(detalle.gruposVariantesExtra ?? []).filter(g => g.opciones.length).map(g => (
+                  <label key={`grupo-${g.grupo}`} className="block text-sm font-medium space-y-2">
+                    <span>{g.titulo || 'Elegí también'}</span>
+                    <select aria-label={g.titulo || `Grupo ${g.grupo}`} value={extraIds[g.grupo]} onChange={e => { setExtraIds(actual => ({ ...actual, [g.grupo]: Number(e.target.value) })); setAddCount(0) }} className="w-full rounded-xl border border-zinc-200 h-11 px-3 bg-white dark:bg-zinc-900">
+                      {g.opciones.map(v => <option key={v.id} value={v.id}>{v.nombre} · +{money(Number(v.precio))}</option>)}
+                    </select>
+                  </label>
+                ))}
                 {(['agregadosPrimarios', 'agregadosSecundarios'] as const).map((key) => detalle[key]?.length ? <div key={key} className="space-y-2">
                   <p className="text-sm font-semibold">{key === 'agregadosPrimarios' ? detalle.tituloExtrasPrimarios || 'Extras' : detalle.tituloExtrasSecundarios || 'Extras'}</p>
                   {detalle[key]!.map(ex => <label key={ex.id} className="flex items-center justify-between gap-2 text-sm">

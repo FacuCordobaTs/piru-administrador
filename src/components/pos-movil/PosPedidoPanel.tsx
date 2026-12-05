@@ -87,7 +87,7 @@ function PasosPedido({ paso, productosListos, onPaso }: { paso: PasoPedidoPos; p
 }
 
 function FilaPedido({ item, acciones, deshabilitado }: { item: PosItemVista; acciones: PosPedidoAcciones; deshabilitado: boolean }) {
-    const variantes = [item.varianteNombre, item.varianteSecundariaNombre].filter(Boolean).join(' · ')
+    const variantes = [item.varianteNombre, item.varianteSecundariaNombre, ...(item.variantesExtraNombres ?? [])].filter(Boolean).join(' · ')
     return (
         <li className="py-3">
             <div className="flex items-start justify-between gap-3">

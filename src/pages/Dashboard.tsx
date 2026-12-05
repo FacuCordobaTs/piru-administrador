@@ -76,7 +76,7 @@ interface DeliveryItem {
     cantidadImpresa?: number;
     nombreProducto: string; imagenUrl: string | null;
     ingredientesExcluidos: number[]; ingredientesExcluidosNombres?: string[];
-    agregados?: any; varianteNombre?: string; varianteSecundariaNombre?: string; clienteNombre?: string | null; nota?: string | null;
+    agregados?: any; varianteNombre?: string; varianteSecundariaNombre?: string; variantesExtra?: unknown; clienteNombre?: string | null; nota?: string | null;
 }
 type PedidoTipo = 'delivery' | 'takeaway' | 'mesa'
 
@@ -436,8 +436,9 @@ const formatNombreConVariantes = (
     nombreBase: string,
     varianteNombre?: string | null,
     varianteSecundariaNombre?: string | null,
+    variantesExtra?: unknown,
 ): string => {
-    return formatNombreProductoConVariantes(nombreBase, varianteNombre, varianteSecundariaNombre)
+    return formatNombreProductoConVariantes(nombreBase, varianteNombre, varianteSecundariaNombre, variantesExtra)
 }
 
 const getOrderDeliveryFee = (pedido: { total: string; items: any[]; montoDescuento?: string | number | null; deliveryFee?: string | null }) => {
@@ -763,7 +764,7 @@ const OrderMapView = ({ orders, onClose, externalSelected, onSelectPedido, onApr
                                             <span className="text-sm font-bold text-muted-foreground shrink-0">{item.cantidad}x</span>
                                             <div className="min-w-0">
                                                 <span className="block text-sm font-medium text-foreground truncate">
-                                                    {formatNombreConVariantes(item.nombreProducto, item.varianteNombre, item.varianteSecundariaNombre)}
+                                                    {formatNombreConVariantes(item.nombreProducto, item.varianteNombre, item.varianteSecundariaNombre, item.variantesExtra)}
                                                 </span>
                                                 {formatAgregados(item.agregados).length > 0 && (
                                                     <span className="block text-xs text-emerald-600 truncate">
@@ -2341,6 +2342,7 @@ const Dashboard = ({ vistaPos = false }: { vistaPos?: boolean }) => {
             nombreProducto: item.nombre,
             varianteNombre: item.varianteNombre,
             varianteSecundariaNombre: item.varianteSecundariaNombre,
+            variantesExtra: item.variantesExtra,
             ingredientesExcluidosNombres: item.ingredientesExcluidosNombres,
             agregados: item.agregados,
             nota: item.nota,
@@ -2378,6 +2380,7 @@ const Dashboard = ({ vistaPos = false }: { vistaPos?: boolean }) => {
                 nombreProducto: item.nombreProducto,
                 varianteNombre: item.varianteNombre ?? undefined,
                 varianteSecundariaNombre: item.varianteSecundariaNombre ?? undefined,
+                variantesExtra: item.variantesExtra,
                 ingredientesExcluidosNombres: item.ingredientesExcluidosNombres,
                 agregados: item.agregados as any,
                 nota: item.nota ?? undefined,
@@ -3559,7 +3562,7 @@ const Dashboard = ({ vistaPos = false }: { vistaPos?: boolean }) => {
                                                                                 <span className="font-bold text-base text-muted-foreground w-6 shrink-0 tabular-nums">{item.cantidad}x</span>
                                                                                 <div className="min-w-0">
                                                                                     <p className="font-semibold text-base text-foreground leading-snug">
-                                                                                        {formatNombreConVariantes(item.nombreProducto, item.varianteNombre, item.varianteSecundariaNombre)}
+                                                                                        {formatNombreConVariantes(item.nombreProducto, item.varianteNombre, item.varianteSecundariaNombre, item.variantesExtra)}
                                                                                     </p>
                                                                                     {formatAgregados(item.agregados).length > 0 && (
                                                                                         <div className="mt-1 space-y-0.5">
@@ -3595,7 +3598,7 @@ const Dashboard = ({ vistaPos = false }: { vistaPos?: boolean }) => {
                                                                         <span className="font-bold text-base text-muted-foreground w-6 shrink-0 tabular-nums">{item.cantidad}x</span>
                                                                         <div className="min-w-0">
                                                                             <p className="font-semibold text-base text-foreground leading-snug">
-                                                                                {formatNombreConVariantes(item.nombreProducto, item.varianteNombre, item.varianteSecundariaNombre)}
+                                                                                {formatNombreConVariantes(item.nombreProducto, item.varianteNombre, item.varianteSecundariaNombre, item.variantesExtra)}
                                                                             </p>
                                                                             {formatAgregados(item.agregados).length > 0 && (
                                                                                 <div className="mt-1 space-y-0.5">

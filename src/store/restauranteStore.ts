@@ -51,12 +51,20 @@ interface Producto {
   agregadosSecundarios?: Array<{ id: number; nombre: string; precio: string; grupo?: number }>
   variantes?: Array<{ id: number; nombre: string; precio: string; puntosNecesarios?: number | null }>
   variantesSecundarias?: Array<{ id: number; nombre: string; precio: string }>
+  /** Grupos 3, 4, 5…: una opción por grupo, su precio se suma (como la secundaria). */
+  gruposVariantesExtra?: GrupoVariantesExtra[]
   tituloVariantesPrimarias?: string
   tituloVariantesSecundarias?: string
   tituloExtrasPrimarios?: string
   tituloExtrasSecundarios?: string
   permiteNota?: boolean
   tituloNota?: string
+}
+
+export interface GrupoVariantesExtra {
+  grupo: number
+  titulo: string
+  opciones: Array<{ id: number; nombre: string; precio: number | string }>
 }
 
 export interface RestauranteData {

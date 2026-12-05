@@ -123,6 +123,8 @@ const Productos = () => {
     // `puntosNecesarios` vacío = la variante cuesta lo mismo que el producto en un canje.
     variantes: Array<{ id?: number, nombre: string, precio: string, puntosNecesarios?: string }>
     variantesSecundarias: Array<{ id?: number, nombre: string, precio: string }>
+    // Grupos 3, 4, 5…: misma lógica que la segunda elección (una opción, precio adicional).
+    gruposVariantesExtra: Array<{ titulo: string, opciones: Array<{ id?: number, nombre: string, precio: string }> }>
     tituloVariantesPrimarias: string
     tituloVariantesSecundarias: string
     tituloExtrasPrimarios: string
@@ -143,6 +145,7 @@ const Productos = () => {
     descuentoFechaFin: '',
     variantes: [],
     variantesSecundarias: [],
+    gruposVariantesExtra: [],
     tituloVariantesPrimarias: 'Elegí una opción',
     tituloVariantesSecundarias: 'Elegí también una segunda opción',
     tituloExtrasPrimarios: 'Extras',
@@ -270,7 +273,7 @@ const Productos = () => {
     setPanelNuevo(true)
     setActivePanelType('product')
     setPanelModo('edicion')
-    setFormData({ eventoSucursalId: '0', nombre: '', descripcion: '', precio: '', categoriaId: '0', puntosGanados: '', puntosNecesarios: '', soloCanjePuntos: false, descuento: '', descuentoFechaInicio: '', descuentoFechaFin: '', variantes: [], variantesSecundarias: [], tituloVariantesPrimarias: 'Elegí una opción', tituloVariantesSecundarias: 'Elegí también una segunda opción', tituloExtrasPrimarios: 'Extras', tituloExtrasSecundarios: 'Extras', permiteNota: false, tituloNota: '¿Querés aclarar algo?' })
+    setFormData({ eventoSucursalId: '0', nombre: '', descripcion: '', precio: '', categoriaId: '0', puntosGanados: '', puntosNecesarios: '', soloCanjePuntos: false, descuento: '', descuentoFechaInicio: '', descuentoFechaFin: '', variantes: [], variantesSecundarias: [], gruposVariantesExtra: [], tituloVariantesPrimarias: 'Elegí una opción', tituloVariantesSecundarias: 'Elegí también una segunda opción', tituloExtrasPrimarios: 'Extras', tituloExtrasSecundarios: 'Extras', permiteNota: false, tituloNota: '¿Querés aclarar algo?' })
     setImageBase64(null)
     setImagenesExtra([])
     setIngredientesSeleccionados([])
@@ -298,6 +301,10 @@ const Productos = () => {
       descuentoFechaFin: (producto as any).descuentoFechaFin ? new Date((producto as any).descuentoFechaFin).toISOString().slice(0, 16) : '',
       variantes: (producto as any).variantes ? (producto as any).variantes.map((v: any) => ({ id: v.id, nombre: v.nombre, precio: v.precio.toString(), puntosNecesarios: v.puntosNecesarios == null ? '' : String(v.puntosNecesarios) })) : [],
       variantesSecundarias: (producto as any).variantesSecundarias ? (producto as any).variantesSecundarias.map((v: any) => ({ id: v.id, nombre: v.nombre, precio: v.precio.toString() })) : [],
+      gruposVariantesExtra: (producto.gruposVariantesExtra ?? []).map(g => ({
+        titulo: g.titulo,
+        opciones: g.opciones.map(o => ({ id: o.id, nombre: o.nombre, precio: String(o.precio) })),
+      })),
       tituloVariantesPrimarias: (producto as any).tituloVariantesPrimarias || 'Elegí una opción',
       tituloVariantesSecundarias: (producto as any).tituloVariantesSecundarias || 'Elegí también una segunda opción',
       tituloExtrasPrimarios: (producto as any).tituloExtrasPrimarios || 'Extras',
@@ -461,11 +468,20 @@ const Productos = () => {
     if (formData.variantes.some(v => v.puntosNecesarios?.trim() && !(Number.isInteger(Number(v.puntosNecesarios)) && Number(v.puntosNecesarios) >= 0))) {
       toast.error('Los puntos de cada variante deben ser un entero mayor o igual a 0'); return
     }
-    const variantesInvalidas = [...formData.variantes, ...formData.variantesSecundarias]
+    const opcionesExtra = formData.gruposVariantesExtra.flatMap(g => g.opciones)
+    const variantesInvalidas = [...formData.variantes, ...formData.variantesSecundarias, ...opcionesExtra]
       .some(v => !v.nombre.trim() || !Number.isFinite(Number(v.precio)) || Number(v.precio) < 0)
     if (variantesInvalidas) { toast.error('Completá el nombre y precio de todas las variantes'); return }
     if (formData.variantesSecundarias.length > 0 && formData.variantes.length === 0) {
       toast.error('La segunda elección requiere al menos una variante principal')
+      return
+    }
+    if (formData.gruposVariantesExtra.length > 0 && formData.variantes.length === 0) {
+      toast.error('Los grupos de opciones extra necesitan al menos una variante principal')
+      return
+    }
+    if (formData.gruposVariantesExtra.some(g => g.opciones.length === 0)) {
+      toast.error('Cada grupo de opciones necesita al menos una opción')
       return
     }
     const titulosInvalidos = [
@@ -473,6 +489,7 @@ const Productos = () => {
       formData.tituloVariantesSecundarias,
       formData.tituloExtrasPrimarios,
       formData.tituloExtrasSecundarios,
+      ...formData.gruposVariantesExtra.map(g => g.titulo),
     ].some(titulo => !titulo.trim())
     if (titulosInvalidos) { toast.error('Las frases de cada paso no pueden estar vacías'); return }
     if (formData.permiteNota && !formData.tituloNota.trim()) {
@@ -504,6 +521,10 @@ const Productos = () => {
           ...(panelNuevo || puntosEditados.variantes || !v.id ? { puntosNecesarios: v.puntosNecesarios?.trim() ? parseInt(v.puntosNecesarios, 10) : null } : {}),
         })) : [],
         variantesSecundarias: formData.variantesSecundarias.length > 0 ? formData.variantesSecundarias.map(v => ({ id: v.id, nombre: v.nombre, precio: parseFloat(v.precio) })) : [],
+        gruposVariantesExtra: formData.gruposVariantesExtra.map(g => ({
+          titulo: g.titulo.trim(),
+          opciones: g.opciones.map(o => ({ id: o.id, nombre: o.nombre, precio: parseFloat(o.precio) })),
+        })),
         tituloVariantesPrimarias: formData.tituloVariantesPrimarias.trim(),
         tituloVariantesSecundarias: formData.tituloVariantesSecundarias.trim(),
         tituloExtrasPrimarios: formData.tituloExtrasPrimarios.trim(),
@@ -918,7 +939,7 @@ const Productos = () => {
   // ─────────────────────────────────────────────
   const summaryDescuento = formData.descuento && parseInt(formData.descuento) > 0 ? `${formData.descuento}% activo` : 'Sin descuento'
   const summaryVariantes = formData.variantes.length > 0
-    ? `${formData.variantes.length} + ${formData.variantesSecundarias.length} opciones`
+    ? [formData.variantes.length, formData.variantesSecundarias.length, ...formData.gruposVariantesExtra.map(g => g.opciones.length)].join(' + ') + ' opciones'
     : 'Sin variantes'
   const summaryIngredientes = ingredientesSeleccionados.length > 0 ? `${ingredientesSeleccionados.length} ingrediente${ingredientesSeleccionados.length !== 1 ? 's' : ''}` : 'Sin ingredientes'
   const totalExtrasSeleccionados = agregadosSeleccionados.length + agregadosSecundariosSeleccionados.length
@@ -1696,6 +1717,89 @@ const Productos = () => {
                   >
                     <Plus className="h-4 w-4" /> Agregar segunda variante
                   </button>
+
+                  {formData.gruposVariantesExtra.map((grupo, gi) => {
+                    const cambiarGrupo = (cambio: Partial<typeof grupo>) => {
+                      const grupos = formData.gruposVariantesExtra.map((g, i) => i === gi ? { ...g, ...cambio } : g)
+                      setFormData({ ...formData, gruposVariantesExtra: grupos }); markDirty()
+                    }
+                    return (
+                      <div key={`grupo-${gi}`} className="space-y-3 border-t border-zinc-200 pt-4 dark:border-white/10">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <p className="text-sm font-semibold text-zinc-900 dark:text-white">Elección {gi + 3}</p>
+                            <p className="text-xs text-muted-foreground dark:text-zinc-500">Se muestra después de las anteriores y su importe se suma al precio.</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => { setFormData({ ...formData, gruposVariantesExtra: formData.gruposVariantesExtra.filter((_, i) => i !== gi) }); markDirty() }}
+                            className="shrink-0 text-xs text-red-500 hover:text-red-400 transition-colors"
+                          >
+                            Quitar grupo
+                          </button>
+                        </div>
+                        <div>
+                          <Label className={panelLabelClass}>Frase para el cliente</Label>
+                          <Input
+                            value={grupo.titulo}
+                            maxLength={120}
+                            onChange={(e) => cambiarGrupo({ titulo: e.target.value })}
+                            placeholder="Ej: Elegí la salsa"
+                            className={panelInputClass}
+                          />
+                        </div>
+                        {grupo.opciones.map((opcion, oi) => (
+                          <div key={opcion.id ?? `extra-${gi}-${oi}`} className="flex gap-2 items-center">
+                            <Input
+                              placeholder="Nombre"
+                              value={opcion.nombre}
+                              onChange={(e) => cambiarGrupo({ opciones: grupo.opciones.map((o, i) => i === oi ? { ...o, nombre: e.target.value } : o) })}
+                              className={cn(panelInputClass, "flex-1")}
+                            />
+                            <div className="relative flex-1">
+                              <span className="absolute left-3 top-1/2 -translate-y-1/2 font-bold text-muted-foreground dark:text-zinc-400 text-sm">+$</span>
+                              <Input
+                                aria-label="Precio adicional"
+                                placeholder="Adicional"
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                value={opcion.precio}
+                                onChange={(e) => cambiarGrupo({ opciones: grupo.opciones.map((o, i) => i === oi ? { ...o, precio: e.target.value } : o) })}
+                                className={cn(panelInputClass, "pl-9 font-bold")}
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              aria-label="Eliminar opción"
+                              onClick={() => cambiarGrupo({ opciones: grupo.opciones.filter((_, i) => i !== oi) })}
+                              className="h-10 w-10 shrink-0 rounded-lg bg-red-100 hover:bg-red-200 dark:bg-red-950/30 dark:hover:bg-red-900/50 text-red-500 flex items-center justify-center transition-colors"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={() => cambiarGrupo({ opciones: [...grupo.opciones, { nombre: '', precio: '0' }] })}
+                          className="flex items-center gap-1 text-sm text-orange-500 hover:text-orange-400 transition-colors"
+                        >
+                          <Plus className="h-4 w-4" /> Agregar opción
+                        </button>
+                      </div>
+                    )
+                  })}
+                  <div className="border-t border-zinc-200 pt-4 dark:border-white/10">
+                    <button
+                      type="button"
+                      disabled={formData.variantes.length === 0}
+                      onClick={() => { setFormData({ ...formData, gruposVariantesExtra: [...formData.gruposVariantesExtra, { titulo: '', opciones: [{ nombre: '', precio: '0' }] }] }); markDirty() }}
+                      className="flex items-center gap-1 text-sm text-orange-500 hover:text-orange-400 transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <Plus className="h-4 w-4" /> Agregar otro grupo de opciones
+                    </button>
+                    <p className="mt-1 text-xs text-muted-foreground dark:text-zinc-500">Por ejemplo, para elegir la salsa o la bebida del combo.</p>
+                  </div>
                 </div>
               )}
 

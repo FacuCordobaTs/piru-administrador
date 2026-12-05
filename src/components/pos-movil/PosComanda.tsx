@@ -7,7 +7,7 @@ import { formatoPesos, type PosItemVista, type PosPedidoAcciones, type PosPedido
 const RESGUARDO_DOBLE_TOQUE_MS = 400
 
 function FilaComanda({ item, acciones, deshabilitado }: { item: PosItemVista; acciones: PosPedidoAcciones; deshabilitado: boolean }) {
-    const variantes = [item.varianteNombre, item.varianteSecundariaNombre].filter(Boolean)
+    const variantes = [item.varianteNombre, item.varianteSecundariaNombre, ...(item.variantesExtraNombres ?? [])].filter(Boolean)
     return (
         <li className="group py-3.5">
             <div className="flex items-start gap-3">

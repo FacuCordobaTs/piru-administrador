@@ -23,6 +23,8 @@ export interface PosItemVista {
     nombre: string
     varianteNombre?: string
     varianteSecundariaNombre?: string
+    /** Opciones de los grupos 3, 4…, en orden de grupo. */
+    variantesExtraNombres?: string[]
     agregadosNombres: string[]
     ingredientesExcluidosNombres: string[]
     cantidad: number
@@ -188,6 +190,49 @@ export const guardarVerFotos = (ver: boolean) => {
 /** El producto abre un selector antes de sumarse (tiene variantes). */
 export const productoTieneOpciones = (producto: ProductoPos) =>
     (producto.variantes?.length ?? 0) > 0 || (producto.variantesSecundarias?.length ?? 0) > 0
+    || gruposExtraDe(producto).length > 0
+
+/** Opción elegida de un grupo extra (3, 4…): el mismo snapshot que guarda el ítem del pedido. */
+export interface VarianteExtraElegida {
+    grupo: number
+    id: number
+    nombre: string
+    precio: number
+}
+
+/** Grupos extra del producto con opciones, en orden de grupo. */
+export const gruposExtraDe = (producto: ProductoPos) =>
+    (producto.gruposVariantesExtra ?? []).filter((grupo) => grupo.opciones.length > 0).sort((a, b) => a.grupo - b.grupo)
+
+/** Arma el snapshot de las opciones extra elegidas (grupo → id), ordenado por grupo. */
+export function variantesExtraElegidas(producto: ProductoPos, elegidas: Record<number, number | undefined>): VarianteExtraElegida[] {
+    return gruposExtraDe(producto).flatMap((grupo) => {
+        const opcion = grupo.opciones.find((candidata) => candidata.id === elegidas[grupo.grupo])
+        return opcion ? [{ grupo: grupo.grupo, id: opcion.id, nombre: opcion.nombre, precio: Number(opcion.precio) || 0 }] : []
+    })
+}
+
+/** Primera opción de cada grupo extra: la que el selector deja elegida de entrada. */
+export const primerasVariantesExtra = (producto: ProductoPos) =>
+    variantesExtraElegidas(producto, Object.fromEntries(gruposExtraDe(producto).map((grupo) => [grupo.grupo, grupo.opciones[0].id])))
+
+/** Normaliza `variantesExtra` como llega del servidor (array, JSON en texto o null). */
+export function leerVariantesExtra(valor: unknown): VarianteExtraElegida[] {
+    if (typeof valor === 'string') {
+        try { return leerVariantesExtra(JSON.parse(valor)) } catch { return [] }
+    }
+    if (!Array.isArray(valor)) return []
+    return valor.flatMap((v) => {
+        if (!v || typeof v !== 'object') return []
+        const c = v as { grupo?: unknown; id?: unknown; nombre?: unknown; precio?: unknown }
+        const id = Number(c.id)
+        if (!Number.isInteger(id) || id <= 0) return []
+        return [{ grupo: Number(c.grupo) || 0, id, nombre: String(c.nombre ?? ''), precio: Number(c.precio) || 0 }]
+    }).sort((a, b) => a.grupo - b.grupo)
+}
+
+/** Nombres de las opciones extra, en orden de grupo ("Danny", "Bank"…). */
+
 
 // ─────────────────────────────────────────────
 // Selector de producto en tablet: extras y bebida junto a la variante
@@ -203,6 +248,8 @@ export interface OpcionBebida {
     variante?: VariantePos
     /** Con segunda variante va la primera, la misma que el selector común deja elegida de entrada. */
     varianteSecundaria?: VariantePos
+    /** Igual con los grupos extra: la primera opción de cada uno. */
+    variantesExtra?: VarianteExtraElegida[]
     /** Variante (y segunda variante) a la vista: "1 litro". */
     detalle: string
     precio: number
@@ -213,6 +260,7 @@ export interface OpcionBebida {
 export interface SeleccionProductoPos {
     variante?: VariantePos
     varianteSecundaria?: VariantePos
+    variantesExtra?: VarianteExtraElegida[]
     agregados: AgregadoPos[]
     ingredientesExcluidos?: number[]
     bebida?: OpcionBebida
@@ -226,17 +274,20 @@ export function opcionesDeBebida(productos: ProductoPos[], ordenCategorias: Map<
     const bebidas = productos.filter((producto) => producto.categoriaEsBebida === true)
     return agruparCatalogo(bebidas, ordenCategorias).flatMap((grupo) => grupo.productos.flatMap((producto): OpcionBebida[] => {
         const varianteSecundaria = producto.variantesSecundarias?.[0]
-        const recargo = aNumero(varianteSecundaria?.precio)
+        const variantesExtra = primerasVariantesExtra(producto)
+        const recargo = aNumero(varianteSecundaria?.precio) + variantesExtra.reduce((suma, v) => suma + v.precio, 0)
+        const nombresExtra = variantesExtra.map((v) => v.nombre)
         const variantes = producto.variantes ?? []
         if (variantes.length === 0) {
-            return [{ clave: `${producto.id}`, producto, varianteSecundaria, detalle: varianteSecundaria?.nombre ?? '', precio: aNumero(producto.precio) + recargo }]
+            return [{ clave: `${producto.id}`, producto, varianteSecundaria, variantesExtra, detalle: [varianteSecundaria?.nombre, ...nombresExtra].filter(Boolean).join(' · '), precio: aNumero(producto.precio) + recargo }]
         }
         return variantes.map((variante) => ({
             clave: `${producto.id}-${variante.id}`,
             producto,
             variante,
             varianteSecundaria,
-            detalle: [variante.nombre, varianteSecundaria?.nombre].filter(Boolean).join(' · '),
+            variantesExtra,
+            detalle: [variante.nombre, varianteSecundaria?.nombre, ...nombresExtra].filter(Boolean).join(' · '),
             precio: aNumero(variante.precio) + recargo,
         }))
     }))

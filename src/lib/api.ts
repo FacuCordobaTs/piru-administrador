@@ -1427,6 +1427,8 @@ export const productosApi = {
       agregadoIdsSecundarios?: number[]
       variantes?: Array<{ id?: number; nombre: string; precio: number; puntosNecesarios?: number | null }>
       variantesSecundarias?: Array<{ id?: number; nombre: string; precio: number }>
+      /** La posición define el grupo (0 → 3). [] borra todos; ausente no los toca. */
+      gruposVariantesExtra?: Array<{ titulo: string; opciones: Array<{ id?: number; nombre: string; precio: number }> }>
       tituloVariantesPrimarias?: string
       tituloVariantesSecundarias?: string
       tituloExtrasPrimarios?: string
@@ -1466,6 +1468,8 @@ export const productosApi = {
       agregadoIdsSecundarios?: number[]
       variantes?: Array<{ id?: number; nombre: string; precio: number; puntosNecesarios?: number | null }>
       variantesSecundarias?: Array<{ id?: number; nombre: string; precio: number }>
+      /** La posición define el grupo (0 → 3). [] borra todos; ausente no los toca. */
+      gruposVariantesExtra?: Array<{ titulo: string; opciones: Array<{ id?: number; nombre: string; precio: number }> }>
       tituloVariantesPrimarias?: string
       tituloVariantesSecundarias?: string
       tituloExtrasPrimarios?: string
@@ -2213,6 +2217,8 @@ export type PedidoUnificadoItemInput = {
   productoId: number
   varianteId?: number
   varianteSecundariaId?: number
+  /** Una opción por grupo extra (3, 4…), en cualquier orden. */
+  variantesExtraIds?: number[]
   cantidad: number
   ingredientesExcluidos?: number[]
   agregados?: Array<{ id: number; nombre: string; precio: string | number }>

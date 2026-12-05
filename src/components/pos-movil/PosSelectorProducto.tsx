@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Check, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { formatoPesos, type OpcionBebida, type ProductoPos, type SeleccionProductoPos } from './posMovilLib'
+import { formatoPesos, gruposExtraDe, variantesExtraElegidas, type OpcionBebida, type ProductoPos, type SeleccionProductoPos } from './posMovilLib'
 
 interface PosSelectorProductoProps {
     producto: ProductoPos
@@ -84,12 +84,14 @@ export function PosSelectorProducto({ producto, bebidas, onCerrar, onAgregar }: 
     const dialogo = useRef<HTMLDivElement>(null)
     const variantes = producto.variantes ?? []
     const secundarias = producto.variantesSecundarias ?? []
+    const gruposExtra = gruposExtraDe(producto)
     const extras = producto.agregados ?? []
     const ingredientes = producto.ingredientes ?? []
     // Una bebida no se acompaña con otra bebida.
     const opcionesBebida = producto.categoriaEsBebida ? [] : bebidas
     const [varianteId, setVarianteId] = useState<number | null>(variantes[0]?.id ?? null)
     const [secundariaId, setSecundariaId] = useState<number | null>(secundarias[0]?.id ?? null)
+    const [extraElegidas, setExtraElegidas] = useState<Record<number, number>>(() => Object.fromEntries(gruposExtra.map((grupo) => [grupo.grupo, grupo.opciones[0].id])))
     const [extrasIds, setExtrasIds] = useState<number[]>([])
     const [sinIds, setSinIds] = useState<number[]>([])
     const [bebidaClave, setBebidaClave] = useState<string | null>(null)
@@ -98,22 +100,25 @@ export function PosSelectorProducto({ producto, bebidas, onCerrar, onAgregar }: 
 
     const variante = variantes.find((opcion) => opcion.id === varianteId)
     const secundaria = secundarias.find((opcion) => opcion.id === secundariaId)
+    const variantesExtra = variantesExtraElegidas(producto, extraElegidas)
     const agregados = extras.filter((extra) => extrasIds.includes(extra.id))
     const bebida = opcionesBebida.find((opcion) => opcion.clave === bebidaClave)
     const base = variantes.length ? Math.min(...variantes.map((opcion) => aNumero(opcion.precio))) : aNumero(producto.precio)
     const total = (variante ? aNumero(variante.precio) : aNumero(producto.precio))
         + aNumero(secundaria?.precio)
+        + variantesExtra.reduce((suma, opcion) => suma + opcion.precio, 0)
         + agregados.reduce((suma, extra) => suma + aNumero(extra.precio), 0)
         + (bebida?.precio ?? 0)
     const resumen = [
         variante?.nombre,
         secundaria?.nombre,
+        ...variantesExtra.map((opcion) => opcion.nombre),
         ...agregados.map((extra) => `+ ${extra.nombre}`),
         ...ingredientes.filter((ingrediente) => sinIds.includes(ingrediente.id)).map((ingrediente) => `sin ${ingrediente.nombre.toLowerCase()}`),
         bebida ? [bebida.producto.nombre, bebida.detalle].filter(Boolean).join(' ') : null,
     ].filter(Boolean).join(' · ')
 
-    const agregar = () => onAgregar({ variante, varianteSecundaria: secundaria, agregados, bebida, ingredientesExcluidos: sinIds })
+    const agregar = () => onAgregar({ variante, varianteSecundaria: secundaria, variantesExtra, agregados, bebida, ingredientesExcluidos: sinIds })
     const alternar = (lista: number[], id: number) => lista.includes(id) ? lista.filter((actual) => actual !== id) : [...lista, id]
 
     const alTeclear = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -186,6 +191,23 @@ export function PosSelectorProducto({ producto, bebidas, onCerrar, onAgregar }: 
                             })}
                         </Grupo>
                     )}
+
+                    {gruposExtra.map((grupo) => (
+                        <Grupo key={grupo.grupo} numero={++numero} titulo={grupo.titulo || 'Elegí también'} obligatorio>
+                            {grupo.opciones.map((opcion) => {
+                                const recargo = Number(opcion.precio) || 0
+                                return (
+                                    <Eleccion
+                                        key={opcion.id}
+                                        activa={opcion.id === extraElegidas[grupo.grupo]}
+                                        onClick={() => setExtraElegidas((actuales) => ({ ...actuales, [grupo.grupo]: opcion.id }))}
+                                        nombre={opcion.nombre}
+                                        precio={recargo > 0 ? `+${formatoPesos(recargo)}` : 'Incluido'}
+                                    />
+                                )
+                            })}
+                        </Grupo>
+                    ))}
 
                     {extras.length > 0 && (
                         <Grupo numero={++numero} titulo="Extras" detalle="Podés marcar varios">

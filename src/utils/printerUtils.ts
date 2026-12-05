@@ -12,6 +12,8 @@ interface ItemPedidoLike {
     producto?: { categoriaEsBebida?: boolean | null } | null
     varianteNombre?: string
     varianteSecundariaNombre?: string
+    /** Opciones de los grupos 3, 4…: `[{ grupo, nombre }]` (puede llegar como JSON en texto). */
+    variantesExtra?: unknown
     clienteNombre?: string | null
     nota?: string | null
 }
@@ -126,23 +128,38 @@ export const parseAgregadosPedido = (raw: ItemPedidoLike['agregados']): Array<{ 
     })
 }
 
+/** Nombres de las opciones de los grupos extra, en orden de grupo. */
+export const nombresVariantesExtra = (valor: unknown): string[] => {
+    let lista = valor
+    if (typeof lista === 'string') {
+        try { lista = JSON.parse(lista) } catch { return [] }
+    }
+    if (!Array.isArray(lista)) return []
+    return lista
+        .filter((v): v is { grupo?: unknown; nombre?: unknown } => !!v && typeof v === 'object')
+        .sort((a, b) => (Number(a.grupo) || 0) - (Number(b.grupo) || 0))
+        .map(v => String(v.nombre ?? '').trim())
+        .filter(Boolean)
+}
+
 export const formatNombreProductoConVariantes = (
     nombreProducto: string | null | undefined,
     varianteNombre?: string | null,
     varianteSecundariaNombre?: string | null,
+    variantesExtra?: unknown,
 ): string => {
     const base = (nombreProducto || 'Producto').trim()
     // Primaria y secundaria son elecciones independientes. Aunque tengan el
     // mismo texto (o coincidan con parte del nombre del producto), las dos se
     // deben imprimir para que cocina vea la configuración completa.
-    const variantes = [varianteNombre, varianteSecundariaNombre]
+    const variantes = [varianteNombre, varianteSecundariaNombre, ...nombresVariantesExtra(variantesExtra)]
         .map(nombre => nombre?.trim())
         .filter((nombre): nombre is string => !!nombre)
     return variantes.length > 0 ? `${base} (${variantes.join(' · ')})` : base
 }
 
 const getNombreProductoConVariantes = (item: ItemPedidoLike): string =>
-    formatNombreProductoConVariantes(item.nombreProducto, item.varianteNombre, item.varianteSecundariaNombre)
+    formatNombreProductoConVariantes(item.nombreProducto, item.varianteNombre, item.varianteSecundariaNombre, item.variantesExtra)
 
 const formatPrecioComanda = (value: number): string =>
     `$${value.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`

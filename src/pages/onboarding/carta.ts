@@ -1,6 +1,7 @@
 import { agregadosApi, categoriasApi, ingredientesApi, productosApi } from '@/lib/api'
 
 export type OpcionCarta = { id?: number; nombre: string; precio: number }
+export type GrupoExtraCarta = { grupo?: number; titulo: string; opciones: OpcionCarta[] }
 export type ProductoCarta = {
   localId: string
   id?: number
@@ -13,6 +14,8 @@ export type ProductoCarta = {
   ingredientes?: string[]
   variantes?: OpcionCarta[]
   variantesSecundarias?: OpcionCarta[]
+  /** Grupos 3, 4…: el onboarding no los edita, sólo los conserva. Ausente = no tocar en el servidor. */
+  gruposVariantesExtra?: GrupoExtraCarta[]
   extras?: OpcionCarta[]
   extrasSecundarios?: OpcionCarta[]
   tituloVariantesPrimarias?: string
@@ -39,7 +42,7 @@ export type CartaEditable = { categorias: { nombre: string; esBebida?: boolean; 
 type IdNombre = { id: number; nombre: string }
 type ExtraCatalogo = IdNombre & { precio: string | number; activo?: boolean }
 type OpcionServidor = Omit<OpcionCarta, 'precio'> & { precio: string | number }
-type ProductoGuardado = { success: boolean; message?: string; data?: [{ insertId: number }]; productoId?: number; imagenUrl?: string | null; imagenesExtra?: string[]; variantes?: OpcionServidor[]; variantesSecundarias?: OpcionServidor[]; etiquetaAutoGenerada?: string }
+type ProductoGuardado = { success: boolean; message?: string; data?: [{ insertId: number }]; productoId?: number; imagenUrl?: string | null; imagenesExtra?: string[]; variantes?: OpcionServidor[]; variantesSecundarias?: OpcionServidor[]; gruposVariantesExtra?: Array<{ grupo?: number; titulo: string; opciones: OpcionServidor[] }>; etiquetaAutoGenerada?: string }
 
 export function prepararCarta(carta: CartaEditable): CartaEditable {
   return { categorias: carta.categorias.map(cat => ({ ...cat, productos: cat.productos.map(p => ({
@@ -76,9 +79,9 @@ export function crearGuardadorCarta(token: string) {
 
   return async (p: ProductoCarta): Promise<ProductoCarta> => {
     if (!p.nombre.trim()) throw new Error('Completá el nombre del producto')
-    const opciones = [...p.variantes ?? [], ...p.variantesSecundarias ?? [], ...p.extras ?? [], ...p.extrasSecundarios ?? []]
+    const opciones = [...p.variantes ?? [], ...p.variantesSecundarias ?? [], ...(p.gruposVariantesExtra ?? []).flatMap(g => g.opciones), ...p.extras ?? [], ...p.extrasSecundarios ?? []]
     if (opciones.some(v => !v.nombre.trim() || !Number.isFinite(v.precio) || v.precio < 0)) throw new Error('Completá el nombre y precio de todas las opciones')
-    if (p.variantesSecundarias?.length && !p.variantes?.length) throw new Error('La segunda elección necesita variantes principales')
+    if ((p.variantesSecundarias?.length || p.gruposVariantesExtra?.length) && !p.variantes?.length) throw new Error('La segunda elección necesita variantes principales')
     const precio = p.precio ?? (p.variantes?.length ? Math.min(...p.variantes.map(v => v.precio)) : 0)
     if (!Number.isFinite(precio) || precio < 0) throw new Error('Revisá el precio del producto')
     for (const titulo of [p.tituloVariantesPrimarias, p.tituloVariantesSecundarias, p.tituloExtrasPrimarios, p.tituloExtrasSecundarios, p.tituloNota]) {
@@ -124,6 +127,7 @@ export function crearGuardadorCarta(token: string) {
       imagenesExtra: extrasFotos.length ? extrasFotos : undefined,
       ingredienteIds, agregadoIds: [...new Set(primarios)], agregadoIdsSecundarios: [...new Set(secundarios)],
       variantes: p.variantes ?? [], variantesSecundarias: p.variantesSecundarias ?? [],
+      ...(p.gruposVariantesExtra ? { gruposVariantesExtra: p.gruposVariantesExtra.map(g => ({ titulo: g.titulo, opciones: g.opciones.map(o => ({ id: o.id, nombre: o.nombre, precio: Number(o.precio) })) })) } : {}),
       tituloVariantesPrimarias: p.tituloVariantesPrimarias ?? 'Elegí una opción',
       tituloVariantesSecundarias: p.tituloVariantesSecundarias ?? 'Elegí también una segunda opción',
       tituloExtrasPrimarios: p.tituloExtrasPrimarios ?? 'Extras', tituloExtrasSecundarios: p.tituloExtrasSecundarios ?? 'Extras',
@@ -143,6 +147,7 @@ export function crearGuardadorCarta(token: string) {
       extrasSecundarios: (p.extrasSecundarios ?? []).map((ex, i) => ({ ...ex, id: secundarios[i] })),
       etiquetas: !p.id && res.etiquetaAutoGenerada ? [res.etiquetaAutoGenerada, ...p.etiquetas ?? []] : p.etiquetas,
       variantes: variantes(res.variantes ?? p.variantes ?? []), variantesSecundarias: variantes(res.variantesSecundarias ?? p.variantesSecundarias ?? []),
+      gruposVariantesExtra: (res.gruposVariantesExtra ?? p.gruposVariantesExtra)?.map(g => ({ ...g, opciones: variantes(g.opciones) })),
     }
   }
 }
