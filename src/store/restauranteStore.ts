@@ -126,6 +126,10 @@ export interface RestauranteData {
   direccionSoloTexto: boolean | null
   /** El envío lo cobra una cadetería externa: la tienda no suma envío y avisa "Se paga al cadete". */
   envioCobraCadeteria: boolean | null
+  /** «Coordinar el envío»: fuera de las zonas pero en la ciudad se puede pedir; el envío se acuerda por WhatsApp. */
+  envioCoordinarFueraZona?: boolean | null
+  /** Hasta cuántos km del local cuenta como la misma ciudad (por defecto 15). */
+  envioCoordinarRadioKm?: number | null
   takeawayEnabled: boolean | null
   permitirPedidosProgramados: boolean | null
   usarFranjasHorario: boolean | null

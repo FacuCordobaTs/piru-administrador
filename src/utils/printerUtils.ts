@@ -31,6 +31,8 @@ interface PedidoLike {
     direccion?: string | null
     telefono?: string | null
     deliveryFee?: number
+    /** Delivery fuera de las zonas: el envío no se cobró y se acuerda por WhatsApp. */
+    envioACoordinar?: boolean | null
     notas?: string | null
     metodoPago?: string | null
     /** Alias de destino de la transferencia manual, resuelto para la sucursal del pedido. */
@@ -239,6 +241,7 @@ export const formatComanda = (
     if (pedido.tipo === 'delivery' && pedido.direccion) {
         commands.push(ESC + '!' + '\x08'); // Bold
         commands.push(`Dir: ${pedido.direccion}\n`);
+        if (pedido.envioACoordinar) commands.push('ENVIO A COORDINAR (fuera de zona)\n');
         commands.push(ESC + '!' + '\x00'); // Normal
         commands.push('--------------------------------\n');
     }
@@ -472,6 +475,7 @@ export const formatFactura = (
     if (pedido.tipo === 'delivery' && pedido.direccion) {
         commands.push(ESC + '!' + '\x08'); // Bold
         commands.push(`Dir: ${pedido.direccion}\n`);
+        if (pedido.envioACoordinar) commands.push('ENVIO A COORDINAR (fuera de zona)\n');
         commands.push(ESC + '!' + '\x00'); // Normal
         commands.push('--------------------------------\n');
     }

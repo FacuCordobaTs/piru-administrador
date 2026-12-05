@@ -27,6 +27,7 @@ interface UnifiedPedido {
     sucursalId?: number | null; sucursalNombre?: string | null; sucursalSoloPos?: boolean;
     transferenciaAliasDestino?: string | null;
     horarioProgramado?: string | null; deliveryFee?: string | null; grupal?: boolean | null;
+    envioACoordinar?: boolean | null;
     mesaNombre?: string | null;
 }
 
@@ -288,7 +289,7 @@ const GlobalAutoPrinter = () => {
                             const comandaData = formatComanda({
                                 id: pedido.id, nombrePedido: pedido.nombreCliente, telefono: pedido.telefono,
                                 direccion: pedido.tipo === 'delivery' ? (pedido as any).direccion : undefined,
-                                tipo: pedido.tipo, total: pedido.total, deliveryFee, notas: pedido.notas,
+                                tipo: pedido.tipo, total: pedido.total, deliveryFee, envioACoordinar: pedido.envioACoordinar, notas: pedido.notas,
                                 metodoPago: pedido.metodoPago, sucursalNombre: pedido.sucursalNombre,
                                 transferenciaAlias: pedido.transferenciaAliasDestino ?? transferenciaAlias,
                                 horarioProgramado: pedido.horarioProgramado, grupal: pedido.grupal, mesaNombre: pedido.mesaNombre,

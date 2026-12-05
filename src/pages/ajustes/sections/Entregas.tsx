@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
-import { Bike, Check, Lock, Map as MapIcon, MapPin, Pencil, Store, Tag, Truck } from 'lucide-react'
+import { Bike, Check, Lock, Map as MapIcon, MapPin, MessageCircle, Pencil, Store, Tag, Truck } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -189,6 +189,7 @@ export default function Entregas() {
                   onEditar={() => navigate('/dashboard/entregas/zonas')}
                 />
               )}
+              {modo === 'zonas' && (zonas.lista?.length ?? 0) > 0 && <PanelCoordinarFueraZona />}
               {modo === null && (
                 <p className="text-[13px] text-muted-foreground">
                   {(parseFloat(restaurante?.deliveryFee ?? '') || 0) > 0
@@ -516,6 +517,77 @@ function VistaCliente({ children }: { children: ReactNode }) {
     <div className="min-w-[200px] flex-1 space-y-1">
       <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Lo que ve tu cliente</p>
       <div className="flex h-12 items-center justify-between gap-3 rounded-xl border bg-background px-3.5 text-sm">{children}</div>
+    </div>
+  )
+}
+
+/**
+ * «Coordinar el envío para pedidos fuera de las zonas»: una dirección que no cae en ninguna zona
+ * pero está a menos de `envioCoordinarRadioKm` del local (la misma ciudad) puede pedir igual. El
+ * pedido sale sin envío, marcado «Coordinar el envío» en el panel y en el WhatsApp, y el local
+ * le pasa el precio al cliente. Sirve para barrios donde no se dibujan zonas a propósito.
+ */
+function PanelCoordinarFueraZona() {
+  const activo = useAjuste('envioCoordinarFueraZona')
+  const radio = useAjuste('envioCoordinarRadioKm')
+  const radioActual = Number(radio.valor) || 15
+  const [borrador, setBorrador] = useState(String(radioActual))
+  useEffect(() => { setBorrador(String(radioActual)) }, [radioActual])
+
+  const guardarRadio = () => {
+    const n = Math.round(Number(borrador.replace(',', '.')))
+    if (!Number.isFinite(n) || n < 1 || n > 60) {
+      setBorrador(String(radioActual))
+      return
+    }
+    void radio.guardar(n)
+  }
+
+  return (
+    <div className="space-y-3 rounded-2xl border bg-card p-3 pl-4">
+      <label className="flex cursor-pointer items-center justify-between gap-4">
+        <span className="flex min-w-0 items-center gap-3">
+          <span className="text-muted-foreground"><MessageCircle className="size-4" /></span>
+          <span className="min-w-0">
+            <span className="flex items-center gap-2 text-sm font-medium text-foreground">
+              Coordinar el envío fuera de las zonas <SavedIndicator status={activo.status} />
+            </span>
+            <span className="block text-[13px] text-muted-foreground">
+              Si la dirección no entra en ninguna zona pero es de tu ciudad, el cliente puede pedir igual y
+              arreglan el precio del envío por WhatsApp.
+            </span>
+          </span>
+        </span>
+        <Switch
+          checked={activo.valor === true}
+          onCheckedChange={(v) => void activo.guardar(v)}
+          aria-label="Coordinar el envío fuera de las zonas"
+        />
+      </label>
+      {activo.valor === true && (
+        <div className="flex flex-wrap items-center gap-2 pl-7 text-[13px] text-muted-foreground">
+          <span>Tu ciudad: hasta</span>
+          <input
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={60}
+            value={borrador}
+            onChange={(e) => setBorrador(e.target.value)}
+            onBlur={guardarRadio}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                e.currentTarget.blur()
+              }
+            }}
+            aria-label="Kilómetros desde el local"
+            className="h-8 w-16 rounded-lg border bg-background px-2 text-center text-sm text-foreground tabular-nums"
+          />
+          <span>km de tu local.</span>
+          <SavedIndicator status={radio.status} />
+        </div>
+      )}
     </div>
   )
 }

@@ -54,6 +54,8 @@ interface UnifiedPedido {
   metodoPago?: string | null
   rapiboyTrackingUrl?: string | null
   montoDescuento?: string | number | null
+  /** Delivery fuera de las zonas: el envío se acuerda con el cliente por WhatsApp. */
+  envioACoordinar?: boolean | null
   /** El cliente mandó el pedido al WhatsApp vinculado del local. */
   whatsappConfirmadoAt?: string | null
 }
@@ -321,6 +323,11 @@ export default function Pedido() {
             {isDelivery && pedido.direccion && (
               <span className="font-medium text-foreground text-center leading-snug max-w-xs">
                 {simplifyAddress(pedido.direccion)}
+              </span>
+            )}
+            {isDelivery && pedido.envioACoordinar && (
+              <span className="text-xs font-semibold text-amber-700 dark:text-amber-400 bg-amber-500/10 px-2.5 py-1 rounded-full">
+                Coordinar el envío · fuera de zona
               </span>
             )}
             <span className="text-xs text-muted-foreground/60 mt-0.5">

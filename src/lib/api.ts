@@ -1012,6 +1012,8 @@ export const restauranteApi = {
       direccionLng?: number | null
       direccionSoloTexto?: boolean
       envioCobraCadeteria?: boolean
+      envioCoordinarFueraZona?: boolean
+      envioCoordinarRadioKm?: number
       deliveryFee?: string
       /** ID público del contenedor GTM; null o vacío lo desconfigura. */
       gtmContainerId?: string | null

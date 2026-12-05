@@ -107,6 +107,8 @@ interface UnifiedPedido {
     demoraMinutos?: number | null; notificarWhatsapp?: boolean | null;
     horarioProgramado?: string | null; latitud?: string | null; longitud?: string | null;
     deliveryFee?: string | null; repartidorId?: number | null; repartidorNombre?: string | null;
+    /** Delivery fuera de las zonas: el envío no se cobró y se acuerda con el cliente por WhatsApp. */
+    envioACoordinar?: boolean | null;
     grupal?: boolean | null; creadoPorIa?: boolean | null; anotadoManualmente?: boolean | null;
     mesaLocalId?: number | null; mesaNombre?: string | null; consumoEnLocal?: boolean | null;
     campanaId?: number | null; campanaNombre?: string | null; campanaSlug?: string | null;
@@ -775,6 +777,14 @@ const OrderMapView = ({ orders, onClose, externalSelected, onSelectPedido, onApr
                                         </span>
                                     </div>
                                 ))}
+                                {selected.tipo === 'delivery' && selected.envioACoordinar && (
+                                    <div className="flex justify-between pt-2 border-t border-dashed border-border">
+                                        <span className="text-sm text-amber-700 dark:text-amber-400 flex items-center gap-1.5 font-semibold">
+                                            <Truck className="h-3.5 w-3.5" />Coordinar el envío
+                                        </span>
+                                        <span className="text-xs text-muted-foreground">Fuera de zona · acordalo por WhatsApp</span>
+                                    </div>
+                                )}
                                 {selected.tipo === 'delivery' && getOrderDeliveryFee(selected) > 0 && (
                                     <div className="flex justify-between pt-2 border-t border-dashed border-border">
                                         <span className="text-sm text-muted-foreground flex items-center gap-1.5">
@@ -1800,7 +1810,7 @@ const Dashboard = ({ vistaPos = false }: { vistaPos?: boolean }) => {
                             const comandaData = formatComanda({
                                 id: pedido.id, nombrePedido: pedido.nombreCliente, telefono: pedido.telefono,
                                 direccion: pedido.tipo === 'delivery' ? (pedido as any).direccion : undefined,
-                                tipo: pedido.tipo, total: pedido.total, deliveryFee, notas: pedido.notas,
+                                tipo: pedido.tipo, total: pedido.total, deliveryFee, envioACoordinar: pedido.envioACoordinar, notas: pedido.notas,
                                 metodoPago: pedido.metodoPago, sucursalNombre: pedido.sucursalNombre,
                                 transferenciaAlias: pedido.transferenciaAliasDestino ?? transferenciaAlias,
                                 horarioProgramado: pedido.horarioProgramado, grupal: pedido.grupal, mesaNombre: pedido.mesaNombre,
@@ -1870,6 +1880,7 @@ const Dashboard = ({ vistaPos = false }: { vistaPos?: boolean }) => {
                 mesaNombre: pedido.mesaNombre,
                 total: pedido.total,
                 deliveryFee,
+                envioACoordinar: pedido.envioACoordinar,
                 notas: pedido.notas,
                 metodoPago: pedido.metodoPago,
                 transferenciaAlias: pedido.transferenciaAliasDestino ?? transferenciaAlias,
@@ -2381,6 +2392,7 @@ const Dashboard = ({ vistaPos = false }: { vistaPos?: boolean }) => {
             mesaNombre: pedido.mesaNombre || mesaPosAsignada?.nombre,
             direccion: pedido.tipo === 'delivery' ? pedido.direccion : undefined,
             deliveryFee: pedido.tipo === 'delivery' ? Number(pedido.deliveryFee ?? 0) : undefined,
+            envioACoordinar: (pedido as { envioACoordinar?: boolean | null }).envioACoordinar,
             total: String(pedido.total ?? draftPos?.total ?? 0),
             notas: pedido.notas,
             metodoPago: pedido.metodoPago,
@@ -3113,6 +3125,11 @@ const Dashboard = ({ vistaPos = false }: { vistaPos?: boolean }) => {
                                                                 {pedido.anotadoManualmente && (
                                                                     <Badge variant="outline" className="text-[9px] px-1 py-0 h-4 border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center gap-0.5">
                                                                         <ShoppingCart className="h-2.5 w-2.5 shrink-0" />Manual
+                                                                    </Badge>
+                                                                )}
+                                                                {pedido.envioACoordinar && (
+                                                                    <Badge variant="outline" className="text-[9px] px-1 py-0 h-4 border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400 flex items-center gap-0.5">
+                                                                        <Truck className="h-2.5 w-2.5 shrink-0" />Coordinar el envío
                                                                     </Badge>
                                                                 )}
                                                                 <WhatsappPedidoBadge llego={pedido.whatsappLlego} />
@@ -3871,6 +3888,11 @@ const Dashboard = ({ vistaPos = false }: { vistaPos?: boolean }) => {
                                                 {pedido.tipo === 'delivery' && pedido.direccion && (
                                                     <p className="text-[11px] text-muted-foreground truncate max-w-[200px] flex items-center gap-1 mt-0.5">
                                                         <MapPin className="h-2.5 w-2.5 shrink-0" />{formatDireccionCorta(pedido.direccion)}
+                                                    </p>
+                                                )}
+                                                {pedido.tipo === 'delivery' && pedido.envioACoordinar && (
+                                                    <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-400 flex items-center gap-1 mt-0.5">
+                                                        <Truck className="h-2.5 w-2.5 shrink-0" />Coordinar el envío
                                                     </p>
                                                 )}
                                             </div>
