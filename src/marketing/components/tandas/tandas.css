@@ -302,57 +302,6 @@
 /* ─── Piloto automático (components/tandas/PilotoAutomatico.tsx) ─────────────────────────────── */
 .marketing-app .piloto-paso { max-width: 680px; }
 
-/* Ritmos para elegir de un toque. */
-.marketing-app .piloto-ritmos {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.75rem;
-}
-@media (min-width: 640px) {
-  .marketing-app .piloto-ritmos { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-}
-.marketing-app .piloto-ritmo {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.15rem;
-  border-radius: 20px;
-  background: var(--marketing-surface);
-  padding: 1.1rem 0.75rem 1rem;
-  box-shadow: 0 0 0 1px var(--marketing-line), 0 10px 24px -20px rgb(40 24 8 / 0.5);
-  transition: transform 0.15s, box-shadow 0.15s;
-}
-.marketing-app .piloto-ritmo:hover { transform: translateY(-2px); }
-.marketing-app .piloto-ritmo--activo {
-  box-shadow: 0 0 0 2px var(--marketing-ink), 0 16px 30px -20px rgb(40 24 8 / 0.6);
-}
-.marketing-app .piloto-ritmo--medida { justify-content: center; gap: 0.5rem; }
-.marketing-app .piloto-ritmo-numero {
-  font-size: 2.5rem;
-  font-weight: 800;
-  line-height: 1;
-  letter-spacing: -0.04em;
-  font-variant-numeric: tabular-nums;
-}
-.marketing-app .piloto-mini {
-  display: grid;
-  grid-template-columns: repeat(7, 0.6rem);
-  gap: 3px;
-  margin: 0.75rem 0 0.6rem;
-}
-.marketing-app .piloto-mini > span {
-  height: 0.6rem;
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--color-brand) calc(25% + var(--llenado) * 75%), var(--marketing-sand));
-}
-.marketing-app .piloto-medida {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 1.25rem;
-  animation: tanda-entra 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-
 /* Calendario: un casillero por día que se llena con lo enviado. */
 .marketing-app .piloto-dias {
   /* En semanas: hasta 7 casilleros por fila (--columnas = min(días, 7)). */
@@ -410,12 +359,6 @@
   background: transparent;
   box-shadow: inset 0 0 0 1.5px var(--marketing-line);
 }
-.marketing-app .piloto-dia--plan {
-  background: var(--marketing-surface);
-  box-shadow: inset 0 0 0 1.5px var(--marketing-line);
-  animation: tanda-entra 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-.marketing-app .piloto-dia--plan .piloto-dia-cantidad { color: var(--color-brand); }
 .marketing-app .piloto-dia--quieto { opacity: 0.45; }
 
 /* Tarjeta del plan en marcha. */

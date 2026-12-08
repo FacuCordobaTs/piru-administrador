@@ -1,18 +1,15 @@
 import { useState, type CSSProperties } from "react";
 import { Link } from "react-router";
-import { ArrowLeft, ArrowRight, MessageCircle, Minus, Pause, Play, Plus, ShoppingBag, Store, WifiOff, Zap } from "lucide-react";
+import { ArrowLeft, ArrowRight, MessageCircle, Pause, Play, ShoppingBag, Store, WifiOff, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { Button, Confirmar, cn } from "../ui";
 import { pesos } from "../../lib/formato";
 import {
-  DIAS_MAXIMO,
-  POR_DIA_MAXIMO,
-  RITMOS,
+  PILOTO_DIAS,
+  PILOTO_POR_DIA,
   diaDelMes,
   diaSemanaCorto,
-  diasDesde,
   fechaCorta,
-  inicioSiActivoAhora,
   puntosVinculados,
   tandasApi,
   claveMensaje,
@@ -26,8 +23,8 @@ import {
 import { RevisarMensajes } from "./RevisarMensajes";
 
 /**
- * Piloto automático de Recompra: el dueño elige un ritmo (cuántos por día y cuántos días) y cuánto
- * invertir por día, y se olvida. Cada día se arma sola la tanda y sale por su WhatsApp vinculado.
+ * Piloto automático de Recompra: el ritmo es fijo (10 por día durante 2 semanas); el dueño elige
+ * cuánto invertir por día, revisa los mensajes y se olvida. Cada día se arma sola la tanda y sale por su WhatsApp vinculado.
  * Todo se entiende mirando: un calendario de casilleros que se van llenando.
  */
 
@@ -38,7 +35,10 @@ const duracion = (dias: number) =>
 
 // ─── Activar ────────────────────────────────────────────────────────────────────────────────────
 
-type Paso = "numero" | "ritmo" | "beneficios" | "mensajes";
+type Paso = "numero" | "beneficios" | "mensajes";
+
+const porDia = PILOTO_POR_DIA;
+const dias = PILOTO_DIAS;
 
 export function ActivarPiloto({
   prep,
@@ -55,10 +55,7 @@ export function ActivarPiloto({
   const vinculados = puntosLibres(prep, pilotos);
   const elegir = vinculados.length > 1;
   const [punto, setPunto] = useState<PuntoEnvio | null>(elegir ? null : vinculados[0] ?? null);
-  const [paso, setPaso] = useState<Paso>(elegir ? "numero" : "ritmo");
-  const [porDia, setPorDia] = useState<number>(RITMOS[1].porDia);
-  const [dias, setDias] = useState<number>(RITMOS[1].dias);
-  const [aMedida, setAMedida] = useState(false);
+  const [paso, setPaso] = useState<Paso>(elegir ? "numero" : "beneficios");
   const [monto, setMonto] = useState<number | null>(null);
   const [activando, setActivando] = useState(false);
   // Los mensajes de cada día antes de activar: la vista previa y lo que el dueño cambió.
@@ -70,11 +67,10 @@ export function ActivarPiloto({
   const porMensaje = aud && aud.recomendado ? aud.presupuestoSugerido / aud.recomendado : 0;
   const sugerido = redondear(porMensaje * porDia);
   const presupuesto = monto ?? sugerido;
-  const pasos: Paso[] = elegir ? ["numero", "ritmo", "beneficios", "mensajes"] : ["ritmo", "beneficios", "mensajes"];
+  const pasos: Paso[] = elegir ? ["numero", "beneficios", "mensajes"] : ["beneficios", "mensajes"];
   const indice = pasos.indexOf(paso);
-  const fechas = diasDesde(inicioSiActivoAhora(), dias);
 
-  const claveVista = `${punto?.clave}|${porDia}|${dias}|${presupuesto}`;
+  const claveVista = `${punto?.clave}|${presupuesto}`;
 
   async function verMensajes() {
     if (!punto) return;
@@ -150,7 +146,7 @@ export function ActivarPiloto({
                   onClick={() => {
                     setPunto(p);
                     setMonto(null);
-                    setPaso("ritmo");
+                    setPaso("beneficios");
                   }}
                 >
                   <Store size={18} className="shrink-0 text-ink-3" aria-hidden />
@@ -164,71 +160,14 @@ export function ActivarPiloto({
             ))}
           </ul>
         </>
-      ) : paso === "ritmo" ? (
-        <>
-          <h2 className="text-2xl font-bold tracking-tight sm:text-[2rem] sm:leading-tight">Elegí el ritmo</h2>
-          {elegir && punto && <p className="mt-3 text-sm font-medium text-ink-2">Desde {punto.nombre}</p>}
-
-          <div role="radiogroup" aria-label="Ritmo" className="piloto-ritmos mt-8">
-            {RITMOS.map((r) => {
-              const activo = !aMedida && r.porDia === porDia && r.dias === dias;
-              return (
-                <button
-                  key={`${r.porDia}-${r.dias}`}
-                  type="button"
-                  role="radio"
-                  aria-checked={activo}
-                  aria-label={`${r.porDia} por día durante ${duracion(r.dias)}`}
-                  className={cn("piloto-ritmo", activo && "piloto-ritmo--activo")}
-                  onClick={() => {
-                    setAMedida(false);
-                    setPorDia(r.porDia);
-                    setDias(r.dias);
-                  }}
-                >
-                  <span className="piloto-ritmo-numero">{r.porDia}</span>
-                  <span className="text-xs font-medium text-ink-3">por día</span>
-                  <MiniCalendario porDia={r.porDia} dias={r.dias} />
-                  <span className="text-sm font-semibold">{duracion(r.dias)}</span>
-                </button>
-              );
-            })}
-            <button
-              type="button"
-              role="radio"
-              aria-checked={aMedida}
-              className={cn("piloto-ritmo piloto-ritmo--medida", aMedida && "piloto-ritmo--activo")}
-              onClick={() => setAMedida(true)}
-            >
-              <span className="piloto-ritmo-numero text-ink-3">…</span>
-              <span className="text-sm font-semibold">A tu medida</span>
-            </button>
-          </div>
-
-          {aMedida && (
-            <div className="piloto-medida mx-auto mt-6">
-              <Contador etiqueta="por día" valor={porDia} min={1} max={POR_DIA_MAXIMO} onCambiar={setPorDia} />
-              <span className="text-2xl font-light text-ink-3" aria-hidden>×</span>
-              <Contador etiqueta={dias === 1 ? "día" : "días"} valor={dias} min={1} max={DIAS_MAXIMO} onCambiar={setDias} />
-            </div>
-          )}
-
-          <Calendario fechas={fechas} porDia={porDia} className="mx-auto mt-8 max-w-md" />
-          <p className="mt-5 text-lg font-semibold">
-            <span className="tabular-nums">{porDia * dias}</span> clientes
-            <span className="text-ink-3 font-medium"> · {fechaCorta(fechas[0])} → {fechaCorta(fechas[fechas.length - 1])}</span>
-          </p>
-
-          <Button className="mt-8 min-w-48" onClick={() => setPaso("beneficios")}>
-            Seguir
-            <ArrowRight size={16} />
-          </Button>
-        </>
       ) : paso === "beneficios" ? (
         <>
           <h2 className="text-2xl font-bold tracking-tight sm:text-[2rem] sm:leading-tight">
             ¿Cuánto por día en {prep.conPuntos ? "beneficios" : "descuentos"}?
           </h2>
+          <p className="mt-3 text-sm font-medium text-ink-2">
+            Salen {porDia} mensajes por día durante {duracion(dias)}{elegir && punto ? `, desde ${punto.nombre}` : ""}.
+          </p>
 
           <label className="tanda-monto mx-auto mt-10">
             <span className="sr-only">Monto por día</span>
@@ -322,61 +261,6 @@ export function ActivarPiloto({
         </>
       )}
     </div>
-  );
-}
-
-function Contador({
-  etiqueta,
-  valor,
-  min,
-  max,
-  onCambiar,
-}: {
-  etiqueta: string;
-  valor: number;
-  min: number;
-  max: number;
-  onCambiar: (n: number) => void;
-}) {
-  return (
-    <div className="flex flex-col items-center">
-      <div className="flex items-center gap-3">
-        <button type="button" className="tanda-mas-menos !size-11" aria-label={`Menos ${etiqueta}`} disabled={valor <= min} onClick={() => onCambiar(Math.max(min, valor - 1))}>
-          <Minus size={18} />
-        </button>
-        <output aria-live="polite" aria-label={`${valor} ${etiqueta}`} className="min-w-[2ch] text-5xl font-extrabold tabular-nums tracking-tight">
-          {valor}
-        </output>
-        <button type="button" className="tanda-mas-menos !size-11" aria-label={`Más ${etiqueta}`} disabled={valor >= max} onClick={() => onCambiar(Math.min(max, valor + 1))}>
-          <Plus size={18} />
-        </button>
-      </div>
-      <span className="mt-1 text-sm font-medium text-ink-3">{etiqueta}</span>
-    </div>
-  );
-}
-
-/** Casilleros chicos de un ritmo: uno por día, más llenos cuantos más mensajes por día. */
-function MiniCalendario({ porDia, dias }: { porDia: number; dias: number }) {
-  return (
-    <span className="piloto-mini" aria-hidden style={{ "--llenado": porDia / POR_DIA_MAXIMO } as CSSProperties}>
-      {Array.from({ length: dias }, (_, i) => <span key={i} />)}
-    </span>
-  );
-}
-
-/** El calendario del plan que se está por activar: un casillero por día. */
-function Calendario({ fechas, porDia, className }: { fechas: string[]; porDia: number; className?: string }) {
-  return (
-    <ol aria-label="Días del plan" className={cn("piloto-dias", className)} style={{ "--columnas": Math.min(7, fechas.length) } as CSSProperties}>
-      {fechas.map((f) => (
-        <li key={f} className="piloto-dia piloto-dia--plan">
-          <span className="piloto-dia-semana">{diaSemanaCorto(f)}</span>
-          <span className="piloto-dia-numero">{diaDelMes(f)}</span>
-          <span className="piloto-dia-cantidad">{porDia}</span>
-        </li>
-      ))}
-    </ol>
   );
 }
 
@@ -563,8 +447,8 @@ export function InvitacionPiloto({ prep, pilotos = [], onActivar }: { prep: Prep
         <span className="block text-sm text-ink-3">
           {puede
             ? varias && libres.length === 1 && pilotos.some((p) => p.estado !== "terminada")
-              ? `Sumá ${libres[0].nombre}: elegí un ritmo y salen solos.`
-              : "Elegí un ritmo y los mensajes salen solos, todos los días."
+              ? `Sumá ${libres[0].nombre}: sus mensajes también salen solos.`
+              : `${PILOTO_POR_DIA} mensajes por día durante 2 semanas, y salen solos.`
             : varias
               ? `Vinculá el WhatsApp de ${faltan.map((p) => p.nombre).join(" y ")} y sus mensajes también salen solos.`
               : "Vinculá tu WhatsApp y los mensajes salen solos."}

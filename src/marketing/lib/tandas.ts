@@ -212,14 +212,9 @@ export type GuionPiloto = {
   dias: { clienteId: number; angulo: AnguloMensaje; texto: string }[][];
 };
 
-/** Los ritmos que se ofrecen de un toque (lib/recompra-automatica.ts en el backend). */
-export const RITMOS = [
-  { porDia: 10, dias: 14 },
-  { porDia: 20, dias: 7 },
-  { porDia: 30, dias: 5 },
-] as const;
-export const POR_DIA_MAXIMO = 30;
-export const DIAS_MAXIMO = 30;
+/** El ritmo del piloto automático es fijo: 10 por día durante 2 semanas (lib/recompra-automatica.ts en el backend). */
+export const PILOTO_POR_DIA = 10;
+export const PILOTO_DIAS = 14;
 
 /** Los puntos que pueden tener piloto automático: su WhatsApp está vinculado. */
 export const puntosVinculados = (prep: PreparacionTandas) =>
@@ -281,12 +276,3 @@ export const diaDelMes = (fecha: string) => diaAr(fecha).getUTCDate();
 export const fechaCorta = (fecha: string) => formato({ weekday: "short", day: "numeric", month: "short" }).format(diaAr(fecha)).replace(/\./g, "");
 /** Hoy en Argentina, `YYYY-MM-DD`. */
 export const hoyAr = () => formato({ year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()).split("/").reverse().join("-");
-/** Las fechas de un plan que arrancaría hoy (o mañana, de noche) con esos días. */
-export function diasDesde(inicio: string, dias: number) {
-  return Array.from({ length: dias }, (_, i) => new Date(diaAr(inicio).getTime() + i * 86400000).toISOString().slice(0, 10));
-}
-export function inicioSiActivoAhora() {
-  const hora = Number(formato({ hour: "numeric", hour12: false }).format(new Date()));
-  const hoy = hoyAr();
-  return hora < 20 ? hoy : diasDesde(hoy, 2)[1];
-}
