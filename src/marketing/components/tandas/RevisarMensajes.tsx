@@ -53,8 +53,15 @@ function partesConBeneficio(texto: string, linea: string | null): { partes: (str
 }
 
 /** Una línea para la lista: sin el saludo ni la marca, como se lee de un vistazo. */
+/** Sin el saludo del principio ("¡Hola Martina! 👋"): un primer párrafo corto y sin el beneficio. */
+const sinSaludo = (texto: string) => {
+  const corte = texto.indexOf("\n\n");
+  const primero = corte < 0 ? "" : texto.slice(0, corte);
+  return primero && primero.length <= 40 && !primero.includes(MARCA_BENEFICIO) ? texto.slice(corte + 2) : texto;
+};
+
 const resumen = (texto: string, linea: string | null) =>
-  texto.replace(/^[^\n]*\n\n/, "").split(MARCA_BENEFICIO).join(linea ? "🎁" : "").replace(/\s*\n+\s*/g, " ").trim();
+  sinSaludo(texto).split(MARCA_BENEFICIO).join(linea ? "🎁" : "").replace(/\s*\n+\s*/g, " ").trim();
 
 /** El texto vigente de un mensaje (editado o el original). */
 const vigente = (m: MensajeVistaPrevia, e?: Edicion) => e ?? { texto: m.texto, angulo: m.angulo };
