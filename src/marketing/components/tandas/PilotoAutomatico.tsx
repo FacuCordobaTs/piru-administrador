@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from "react";
 import { Link } from "react-router";
-import { ArrowLeft, ArrowRight, Minus, Pause, Play, Plus, ShoppingBag, Store, WifiOff, Zap } from "lucide-react";
+import { ArrowLeft, ArrowRight, MessageCircle, Minus, Pause, Play, Plus, ShoppingBag, Store, WifiOff, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { Button, Confirmar, cn } from "../ui";
 import { pesos } from "../../lib/formato";
@@ -15,10 +15,15 @@ import {
   inicioSiActivoAhora,
   puntosVinculados,
   tandasApi,
+  claveMensaje,
+  type EdicionMensaje,
+  type GuionPiloto,
   type Piloto,
   type PreparacionTandas,
   type PuntoEnvio,
+  type VistaPreviaPiloto,
 } from "../../lib/tandas";
+import { RevisarMensajes } from "./RevisarMensajes";
 
 /**
  * Piloto automático de Recompra: el dueño elige un ritmo (cuántos por día y cuántos días) y cuánto
@@ -33,7 +38,7 @@ const duracion = (dias: number) =>
 
 // ─── Activar ────────────────────────────────────────────────────────────────────────────────────
 
-type Paso = "numero" | "ritmo" | "beneficios";
+type Paso = "numero" | "ritmo" | "beneficios" | "mensajes";
 
 export function ActivarPiloto({
   prep,
@@ -56,20 +61,61 @@ export function ActivarPiloto({
   const [aMedida, setAMedida] = useState(false);
   const [monto, setMonto] = useState<number | null>(null);
   const [activando, setActivando] = useState(false);
+  // Los mensajes de cada día antes de activar: la vista previa y lo que el dueño cambió.
+  const [vista, setVista] = useState<{ clave: string; datos: VistaPreviaPiloto } | null>(null);
+  const [cargandoVista, setCargandoVista] = useState(false);
+  const [ediciones, setEdiciones] = useState<Record<string, EdicionMensaje>>({});
 
   const aud = punto?.preparacion;
   const porMensaje = aud && aud.recomendado ? aud.presupuestoSugerido / aud.recomendado : 0;
   const sugerido = redondear(porMensaje * porDia);
   const presupuesto = monto ?? sugerido;
-  const pasos: Paso[] = elegir ? ["numero", "ritmo", "beneficios"] : ["ritmo", "beneficios"];
+  const pasos: Paso[] = elegir ? ["numero", "ritmo", "beneficios", "mensajes"] : ["ritmo", "beneficios", "mensajes"];
   const indice = pasos.indexOf(paso);
   const fechas = diasDesde(inicioSiActivoAhora(), dias);
 
+  const claveVista = `${punto?.clave}|${porDia}|${dias}|${presupuesto}`;
+
+  async function verMensajes() {
+    if (!punto) return;
+    setPaso("mensajes");
+    if (vista?.clave === claveVista) return;
+    setCargandoVista(true);
+    try {
+      const datos = await tandasApi.vistaPreviaPiloto({ porDia, dias, presupuestoPorDia: presupuesto }, punto);
+      setVista({ clave: claveVista, datos });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No pudimos armar los mensajes. Probá de nuevo.");
+      setPaso("beneficios");
+    } finally {
+      setCargandoVista(false);
+    }
+  }
+
+  /** Lo que se revisó, tal cual: el texto de cada mensaje (editado o el nuestro), día por día. */
+  function guion(): GuionPiloto | null {
+    if (!vista || vista.clave !== claveVista) return null;
+    return {
+      inicio: vista.datos.inicio,
+      dias: vista.datos.dias.map((d) =>
+        d.mensajes.map((m) => {
+          const e = ediciones[claveMensaje(d.fecha, m.clienteId)];
+          return { clienteId: m.clienteId, angulo: e?.angulo ?? m.angulo, texto: (e?.texto ?? m.texto).trim() };
+        }),
+      ),
+    };
+  }
+
   async function activar() {
     if (!punto) return;
+    const g = guion();
+    if (g?.dias.some((d) => d.some((m) => !m.texto))) {
+      toast.error("Hay un mensaje vacío. Escribilo o elegí una idea antes de activar.");
+      return;
+    }
     setActivando(true);
     try {
-      const pilotos = await tandasApi.activarPiloto({ porDia, dias, presupuestoPorDia: presupuesto }, punto);
+      const pilotos = await tandasApi.activarPiloto({ porDia, dias, presupuestoPorDia: presupuesto, guion: g }, punto);
       toast.success("Piloto automático activado");
       onListo(pilotos);
     } catch (e) {
@@ -81,7 +127,7 @@ export function ActivarPiloto({
   const atras = indice <= 0 ? onCancelar : () => setPaso(pasos[indice - 1]);
 
   return (
-    <div className="tanda-paso piloto-paso">
+    <div className={cn("tanda-paso piloto-paso", paso === "mensajes" && "piloto-paso--ancho")}>
       <div className="mb-10 flex items-center justify-between">
         <Button variant="ghost" className="px-3" onClick={atras}>
           <ArrowLeft size={16} />
@@ -178,7 +224,7 @@ export function ActivarPiloto({
             <ArrowRight size={16} />
           </Button>
         </>
-      ) : (
+      ) : paso === "beneficios" ? (
         <>
           <h2 className="text-2xl font-bold tracking-tight sm:text-[2rem] sm:leading-tight">
             ¿Cuánto por día en {prep.conPuntos ? "beneficios" : "descuentos"}?
@@ -230,10 +276,49 @@ export function ActivarPiloto({
             </div>
           </dl>
 
-          <Button className="tanda-cta mt-10" disabled={activando} onClick={activar}>
-            <Zap size={18} />
-            {activando ? "Activando…" : "Activar piloto automático"}
+          <Button className="tanda-cta mt-10" onClick={() => void verMensajes()}>
+            <MessageCircle size={18} />
+            Ver los mensajes
           </Button>
+          <p className="mt-3 text-sm text-ink-3">Antes de activarlo, revisás y cambiás lo que quieras.</p>
+        </>
+      ) : (
+        <>
+          <h2 className="text-2xl font-bold tracking-tight sm:text-[2rem] sm:leading-tight">Así salen tus mensajes</h2>
+          <p className="mx-auto mt-3 max-w-lg text-[15px] text-ink-2">
+            Elegí un día y tocá cualquier mensaje para cambiarlo: escribilo a tu manera, elegí otra idea o pedí otra versión.
+          </p>
+          {cargandoVista || !vista ? (
+            <div className="py-10" role="status">
+              <div className="tanda-armando" aria-hidden>
+                <span />
+                <span />
+                <span />
+                <span />
+                <span />
+              </div>
+              <p className="mt-6 text-sm font-medium text-ink-3">Escribiendo un mensaje para cada cliente…</p>
+            </div>
+          ) : (
+            <RevisarMensajes
+              vista={vista.datos}
+              ediciones={ediciones}
+              onEditar={(clave, e) =>
+                setEdiciones((prev) => {
+                  const nuevo = { ...prev };
+                  if (e) nuevo[clave] = e;
+                  else delete nuevo[clave];
+                  return nuevo;
+                })
+              }
+              pie={
+                <Button className="tanda-cta" disabled={activando} onClick={activar}>
+                  <Zap size={18} />
+                  {activando ? "Activando…" : "Activar piloto automático"}
+                </Button>
+              }
+            />
+          )}
         </>
       )}
     </div>

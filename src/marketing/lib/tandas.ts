@@ -176,6 +176,42 @@ export interface Piloto {
   tandas: number[];
 }
 
+/** Con qué idea arranca un mensaje (backend: `Angulo` en lib/recompra-tandas.ts). */
+export type AnguloMensaje = "segunda" | "su_dia" | "a_tiempo" | "lo_de_siempre" | "vip" | "extranamos" | "novedad" | "puntos";
+
+/** Dónde va el beneficio en un texto: se completa el día que sale con el beneficio real. */
+export const MARCA_BENEFICIO = "{beneficio}";
+
+/** Un mensaje del plan, antes de activarlo: lo que saldría y otras formas de decirlo. */
+export interface MensajeVistaPrevia {
+  clienteId: number;
+  clienteNombre: string;
+  segmento: string;
+  angulo: AnguloMensaje;
+  /** Sin el link, con `MARCA_BENEFICIO` donde va el beneficio. */
+  texto: string;
+  /** Etiqueta corta del beneficio estimado ("10% off · 48 hs"), o null. */
+  beneficio: string | null;
+  /** La línea que hoy reemplazaría la marca, o null si no lleva. */
+  lineaBeneficio: string | null;
+  imagenUrl: string | null;
+  motivo: string | null;
+  opciones: { angulo: AnguloMensaje; texto: string }[];
+}
+export interface VistaPreviaPiloto {
+  inicio: string;
+  localNombre: string;
+  dias: { fecha: string; mensajes: MensajeVistaPrevia[] }[];
+}
+/** Lo que el dueño cambió de un mensaje de la vista previa. */
+export type EdicionMensaje = { texto: string; angulo: AnguloMensaje };
+/** Un mensaje de la vista previa: el día y el cliente (cada cliente aparece en un solo día). */
+export const claveMensaje = (fecha: string, clienteId: number) => `${fecha}:${clienteId}`;
+export type GuionPiloto = {
+  inicio: string;
+  dias: { clienteId: number; angulo: AnguloMensaje; texto: string }[][];
+};
+
 /** Los ritmos que se ofrecen de un toque (lib/recompra-automatica.ts en el backend). */
 export const RITMOS = [
   { porDia: 10, dias: 14 },
@@ -210,7 +246,15 @@ export const tandasApi = {
   envioVinculado: (id: number, activar: boolean) =>
     datosLocal<Tanda>(`/recompra-tandas/${id}/${activar ? "enviar-vinculado" : "pausar-vinculado"}`, { method: "POST" }),
   automaticas: () => datosLocal<Piloto[]>("/recompra-tandas/automaticas"),
-  activarPiloto: (datos: { porDia: number; dias: number; presupuestoPorDia: number }, punto: Pick<PuntoEnvio, "alcance" | "sucursalId">) =>
+  vistaPreviaPiloto: (datos: { porDia: number; dias: number; presupuestoPorDia: number }, punto: Pick<PuntoEnvio, "alcance" | "sucursalId">) =>
+    datosLocal<VistaPreviaPiloto>("/recompra-tandas/automaticas/vista-previa", {
+      method: "POST",
+      body: { ...datos, alcance: punto.alcance, sucursalId: punto.sucursalId },
+    }),
+  activarPiloto: (
+    datos: { porDia: number; dias: number; presupuestoPorDia: number; guion?: GuionPiloto | null },
+    punto: Pick<PuntoEnvio, "alcance" | "sucursalId">,
+  ) =>
     datosLocal<Piloto[]>("/recompra-tandas/automaticas", {
       method: "POST",
       body: { ...datos, alcance: punto.alcance, sucursalId: punto.sucursalId },

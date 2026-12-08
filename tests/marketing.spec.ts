@@ -328,6 +328,48 @@ const tandaEjemplo = {
 /** Fechas `YYYY-MM-DD` desde hoy (Argentina), para armar calendarios del piloto automático. */
 const diaDesdeHoy = (n: number) => new Date(Date.parse(`${today}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 
+const NOMBRES_VISTA = ["Martina López", "Joaquín Pérez", "Sofía Díaz", "Lucas Romero", "Camila Sosa", "Mateo Gómez", "Valentina Ruiz", "Tomás Herrera", "Lucía Medina", "Benjamín Castro", "Julieta Ríos", "Facundo Vera"];
+const SEGMENTOS_VISTA = ["vip", "en_riesgo", "nuevo", "dormido", "activo", "perdido"];
+/** Lo que devuelve la vista previa del piloto: hasta 18 clientes repartidos en los días. */
+const vistaPreviaPiloto = (porDia: number, dias: number, conBeneficio: boolean) => {
+  let quedan = 18;
+  let n = 0;
+  return {
+    inicio: diaDesdeHoy(0),
+    localNombre: "Brasa",
+    dias: Array.from({ length: dias }, (_, i) => {
+      const cuantos = Math.min(porDia, quedan);
+      quedan -= cuantos;
+      return {
+        fecha: diaDesdeHoy(i),
+        mensajes: Array.from({ length: cuantos }, () => {
+          const id = 100 + n++;
+          const nombre = NOMBRES_VISTA[(id - 100) % NOMBRES_VISTA.length];
+          const primer = nombre.split(" ")[0];
+          const beneficio = conBeneficio && id % 3 !== 2;
+          const marca = beneficio ? " {beneficio}" : "";
+          return {
+            clienteId: id,
+            clienteNombre: nombre,
+            segmento: SEGMENTOS_VISTA[id % SEGMENTOS_VISTA.length],
+            angulo: "extranamos",
+            texto: `¡Hola ${primer}! 👋\n\nHace 3 semanas que no pasás por Brasa y te extrañamos.${marca}\n\nTe lo dejamos listo acá 👇`,
+            beneficio: beneficio ? "15% off · 48 hs" : null,
+            lineaBeneficio: beneficio ? "Tenés 15% off en tu pedido por 48 hs." : null,
+            imagenUrl: null,
+            motivo: "Pide cada ~10 días y lleva 24 sin pedir. Se está enfriando.",
+            opciones: [
+              { angulo: "a_tiempo", texto: `¡Buenas ${primer}! 👋\n\nPor cómo venís pidiendo, ya te toca Smash burger 😉${marca}\n\nPedilo en dos toques 👇` },
+              { angulo: "lo_de_siempre", texto: `¡Qué tal ${primer}! 👋\n\nTe dejamos armado lo de siempre: Smash burger + Papas cheddar.${marca}\n\nTu pedido ya está armado, sólo confirmás 👇` },
+              { angulo: "extranamos", texto: `¡Hola, hola ${primer}! 👋\n\nSmash burger sigue igual de rico que la última vez. ¿Volvés?${marca}\n\nEntrá y pedí cuando quieras 👇` },
+            ],
+          };
+        }),
+      };
+    }),
+  };
+};
+
 /** Un piloto automático de 20 por día, 7 días, en su cuarto día. */
 const pilotoEnMarcha = (estado: "activa" | "pausada" | "terminada" = "activa", conectado = true) => {
   const enviados = [20, 20, 17, 9];
@@ -431,6 +473,10 @@ async function mock(
         }],
         requiereSeleccion: false, conPuntos: false, localNombre: "Brasa", tieneTienda: true,
       }));
+    if (path === "/recompra-tandas/automaticas/vista-previa") {
+      const b = req.postDataJSON();
+      return fulfill(envelope(vistaPreviaPiloto(b.porDia, b.dias, b.presupuestoPorDia > 0)));
+    }
     if (path === "/recompra-tandas/automaticas" && req.method() === "POST") {
       const b = req.postDataJSON();
       const calendario = Array.from({ length: b.dias }, (_, i) => ({ fecha: diaDesdeHoy(i), momento: i === 0 ? "hoy" : "futuro", enviados: 0, total: i === 0 ? b.porDia : 0 }));
@@ -1179,13 +1225,16 @@ test("el piloto automático se activa eligiendo un ritmo y muestra el calendario
   await expect(page.getByRole("heading", { name: /¿Cuánto por día/ })).toBeVisible();
   await page.getByRole("button", { name: /sugerido/ }).click();
   await page.screenshot({ path: "node_modules/.cache/marketing-results/piloto-beneficios.png" });
+  await page.getByRole("button", { name: "Ver los mensajes" }).click();
+  await expect(page.getByRole("heading", { name: "Así salen tus mensajes" })).toBeVisible();
   await page.getByRole("button", { name: "Activar piloto automático" }).click();
   await expect(page.getByRole("article", { name: "Piloto automático" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Días del piloto automático" }).getByRole("listitem")).toHaveCount(13);
   // 9000 sugeridos para 6 → 1500 por mensaje → 11 por día = 16.500, redondeado a 16.500.
-  expect(m.posts.find((p) => p.path === "/recompra-tandas/automaticas")?.body).toEqual({
-    porDia: 11, dias: 13, presupuestoPorDia: 16500, alcance: "todo", sucursalId: null,
-  });
+  const body = m.posts.find((p) => p.path === "/recompra-tandas/automaticas")?.body;
+  expect(body).toMatchObject({ porDia: 11, dias: 13, presupuestoPorDia: 16500, alcance: "todo", sucursalId: null });
+  // Los mensajes que se vieron salen tal cual: 18 clientes repartidos en 11 + 7.
+  expect(body.guion.dias.map((d: unknown[]) => d.length)).toEqual([11, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
   await page.screenshot({ path: "node_modules/.cache/marketing-results/piloto-recien.png" });
 });
 
@@ -1233,11 +1282,13 @@ test("con sucursales, el piloto automático pregunta desde qué WhatsApp", async
   await expect(page.getByText("Desde Fisherton")).toBeVisible();
   await page.getByRole("button", { name: "Seguir" }).click();
   await page.getByRole("button", { name: "Sin beneficios" }).click();
+  await page.getByRole("button", { name: "Ver los mensajes" }).click();
   await page.getByRole("button", { name: "Activar piloto automático" }).click();
   await expect(page.getByRole("article", { name: "Piloto automático" })).toBeVisible();
-  expect(m.posts.find((p) => p.path === "/recompra-tandas/automaticas")?.body).toEqual({
+  expect(m.posts.find((p) => p.path === "/recompra-tandas/automaticas")?.body).toMatchObject({
     porDia: 20, dias: 7, presupuestoPorDia: 0, alcance: "sucursal", sucursalId: 2,
   });
+  expect(m.posts.find((p) => p.path === "/recompra-tandas/automaticas/vista-previa")?.body).toMatchObject({ alcance: "sucursal", sucursalId: 2 });
 });
 
 test("en el celular, el piloto automático no desborda", async ({ page }) => {
@@ -1266,10 +1317,81 @@ test("con dos sucursales y sólo una vinculada, el piloto automático sale desde
   // Un solo número vinculado: no pregunta desde cuál.
   await expect(page.getByRole("heading", { name: "Elegí el ritmo" })).toBeVisible();
   await page.getByRole("button", { name: "Seguir" }).click();
+  await page.getByRole("button", { name: "Ver los mensajes" }).click();
   await page.getByRole("button", { name: "Activar piloto automático" }).click();
   await expect(page.getByRole("article", { name: "Piloto automático" })).toBeVisible();
   expect(m.posts.find((p) => p.path === "/recompra-tandas/automaticas")?.body).toMatchObject({ alcance: "sucursal", sucursalId: 1 });
   // Con Centro en marcha, la invitación lleva a vincular Fisherton.
   await expect(page.getByRole("link", { name: /Vinculá el WhatsApp de Fisherton/ })).toHaveAttribute("href", "/dashboard/ajustes/whatsapp-local");
   await page.screenshot({ path: "node_modules/.cache/marketing-results/piloto-una-sucursal.png", fullPage: true });
+});
+
+test("antes de activar el piloto se revisan los mensajes de cada día y se cambian", async ({ page }) => {
+  await page.setViewportSize({ width: 1360, height: 900 });
+  const m = await mock(page, { vinculado: true });
+  await ir(page, "/dashboard/marketing/recompra");
+  await page.getByRole("button", { name: "Activar piloto automático" }).click();
+  await page.getByRole("radio", { name: "10 por día durante 2 semanas" }).click();
+  await page.getByRole("button", { name: "Seguir" }).click();
+  await page.getByRole("button", { name: /sugerido/ }).click();
+  await page.getByRole("button", { name: "Ver los mensajes" }).click();
+  await expect(page.getByRole("heading", { name: "Así salen tus mensajes" })).toBeVisible();
+  const dias = page.getByRole("list", { name: "Días del plan" });
+  await expect(dias.getByRole("button")).toHaveCount(14);
+
+  // El primero ya está abierto al lado: se reescribe a mano.
+  const panel = page.getByRole("complementary", { name: "Mensaje para Martina López" });
+  await expect(panel).toBeVisible();
+  await expect(panel.locator("mark")).toHaveText("Tenés 15% off en tu pedido por 48 hs.");
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: "node_modules/.cache/marketing-results/piloto-revisar.png", fullPage: true });
+  const texto = panel.getByLabel("Texto del mensaje");
+  await texto.fill("Martina, volvió la Doble bacon 🔥 {beneficio}\n\nTe esperamos 👇");
+  await expect(panel.locator("mark")).toHaveText("Tenés 15% off en tu pedido por 48 hs.");
+  await expect(page.getByText("1 escrito por vos")).toBeVisible();
+
+  // El segundo: otra idea de un toque.
+  await page.getByRole("button", { name: /Joaquín Pérez/ }).click();
+  const segundo = page.getByRole("complementary", { name: "Mensaje para Joaquín Pérez" });
+  await segundo.getByRole("button", { name: /Lo de siempre/ }).click();
+  await expect(segundo.getByLabel("Texto del mensaje")).toHaveValue(/lo de siempre: Smash burger/);
+  await expect(segundo.locator(".revisar-idea--activa")).toHaveCount(1);
+  await expect(segundo.locator(".revisar-idea--activa")).toContainText("Lo de siempre");
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: "node_modules/.cache/marketing-results/piloto-revisar-idea.png", fullPage: true });
+
+  // Otro día.
+  await dias.getByRole("button").nth(1).click();
+  await expect(page.getByRole("heading", { name: /\d/ }).filter({ hasText: /de/ }).first()).toBeVisible();
+  await expect(page.getByRole("list").filter({ has: page.getByRole("button", { name: /Benjamín Castro|Julieta Ríos|Facundo Vera|Martina López/ }) }).first()).toBeVisible();
+
+  await page.getByRole("button", { name: "Activar piloto automático" }).click();
+  await expect(page.getByRole("article", { name: "Piloto automático" })).toBeVisible();
+  const body = m.posts.find((p) => p.path === "/recompra-tandas/automaticas")?.body;
+  expect(body.guion.dias[0][0]).toEqual({
+    clienteId: 100, angulo: "extranamos", texto: "Martina, volvió la Doble bacon 🔥 {beneficio}\n\nTe esperamos 👇",
+  });
+  expect(body.guion.dias[0][1]).toMatchObject({ clienteId: 101, angulo: "lo_de_siempre" });
+  expect(body.guion.dias[1]).toHaveLength(8);
+});
+
+test("en el celular, cada mensaje se abre en una hoja y no desborda", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mock(page, { vinculado: true });
+  await ir(page, "/dashboard/marketing/recompra");
+  await page.getByRole("button", { name: "Activar piloto automático" }).click();
+  await page.getByRole("button", { name: "Seguir" }).click();
+  await page.getByRole("button", { name: /sugerido/ }).click();
+  await page.getByRole("button", { name: "Ver los mensajes" }).click();
+  await expect(page.getByRole("heading", { name: "Así salen tus mensajes" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: "node_modules/.cache/marketing-results/piloto-revisar-390.png", fullPage: true });
+  await page.getByRole("button", { name: /Sofía Díaz/ }).first().click();
+  const hoja = page.getByRole("dialog", { name: "Mensaje para Sofía Díaz" });
+  await expect(hoja).toBeVisible();
+  await hoja.getByRole("button", { name: "Otra versión" }).click();
+  await expect(hoja.getByLabel("Texto del mensaje")).toHaveValue(/ya te toca Smash burger/);
+  await hoja.getByRole("button", { name: "Sin emojis" }).click();
+  await expect(hoja.getByLabel("Texto del mensaje")).not.toHaveValue(/👋/);
+  await page.screenshot({ path: "node_modules/.cache/marketing-results/piloto-revisar-hoja-390.png" });
 });
