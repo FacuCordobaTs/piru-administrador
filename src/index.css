@@ -188,3 +188,17 @@
     }
   }
 }
+/* Pantalla de cocina (KDS): pedido recién llegado y cronómetro demorado. */
+@keyframes kds-nueva {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(0 122 255 / 0.45); }
+  50% { box-shadow: 0 0 0 8px rgb(0 122 255 / 0); }
+}
+.kds-nueva { animation: kds-nueva 1.6s ease-in-out 4; }
+@keyframes kds-latido {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+.kds-latido { animation: kds-latido 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .kds-nueva, .kds-latido { animation: none; }
+}

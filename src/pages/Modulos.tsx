@@ -5,6 +5,7 @@ import {
   Blocks,
   CalendarDays,
   Check,
+  ChefHat,
   Clock3,
   CreditCard,
   MonitorSmartphone,
@@ -63,6 +64,7 @@ const ICONOS: Record<string, [typeof Blocks, string]> = {
   dias_flojos: [CalendarDays, 'from-blue-400 to-indigo-500'],
   crecimiento: [Megaphone, 'from-rose-400 to-red-600'],
   cierre_turno_manual: [Clock3, 'from-stone-400 to-stone-600'],
+  kds: [ChefHat, 'from-amber-400 to-orange-600'],
 }
 
 function IconoModulo({ codigo, className }: { codigo: string; className?: string }) {
@@ -96,6 +98,7 @@ const RUTAS_CONFIGURACION: Partial<Record<string, string>> = {
   multisucursal: '/dashboard/sucursales',
   avisos_automaticos_whatsapp: '/dashboard/ajustes/whatsapp?config=avisos',
   crecimiento: '/dashboard/marketing/campanas',
+  kds: '/dashboard/cocina',
 }
 
 /**

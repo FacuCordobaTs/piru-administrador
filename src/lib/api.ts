@@ -3960,3 +3960,30 @@ export const stockApi = {
       body: JSON.stringify({ consumos }),
     }),
 }
+
+// Pantalla de cocina (módulo `kds`). Los estados se cambian con pedidoUnificadoApi.updateEstado.
+export interface KdsPedidosRespuesta {
+  success: boolean
+  data: {
+    pedidos: import('@/components/kds/kdsLib').KdsPedido[]
+    categorias: import('@/components/kds/kdsLib').KdsCategoria[]
+  }
+}
+
+export const kdsApi = {
+  pedidos: (token: string, sucursalId?: number | null) => {
+    const params = new URLSearchParams()
+    if (sucursalId != null) params.set('sucursalId', String(sucursalId))
+    const qs = params.toString()
+    return fetchApi<KdsPedidosRespuesta>(`/kds/pedidos${qs ? `?${qs}` : ''}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+  },
+
+  marcarItem: (token: string, pedidoId: number, itemId: number, listo: boolean) =>
+    fetchApi<{ success: boolean }>(`/kds/pedidos/${pedidoId}/items/${itemId}/listo`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ listo }),
+    }),
+}

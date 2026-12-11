@@ -13,6 +13,7 @@ import { toast } from 'sonner'
 import { useAbrirPaginas } from '@/hooks/useAbrirPaginas'
 import {
   ClipboardList,
+  ChefHat,
   ChevronDown,
   Clock,
   CreditCard,
@@ -61,6 +62,7 @@ type NavItem = { icon: LucideIcon; label: string; path: string; modulo: string |
 const NAV_PRINCIPAL: NavItem[] = [
   { icon: ListChecks, label: 'Primeros pasos', path: PRIMEROS_PASOS_PATH, modulo: null },
   { icon: ClipboardList, label: 'Pedidos', path: '/dashboard/', modulo: null },
+  { icon: ChefHat, label: 'Cocina', path: '/dashboard/cocina', modulo: 'kds' },
   { icon: Package, label: 'Menú', path: '/dashboard/productos', modulo: null },
   { icon: Shirt, label: 'Ropa', path: '/dashboard/ropa', modulo: null },
   { icon: Globe, label: 'Tienda', path: TIENDA_PATH, modulo: null },
@@ -145,6 +147,7 @@ const DashboardLayout = () => {
   const multisucursalActiva = useModuloActivo('multisucursal')
   const facturacionActiva = useModuloActivo('facturacion_arca')
   const impresionActiva = useModuloActivo('impresion_comandas')
+  const kdsActivo = useModuloActivo('kds')
   // Plan de tienda: Evolución (los locales de siempre) no ve ni "Primeros pasos" ni "Tu plan".
   const { plan, pasos } = usePlanTienda()
   const conPlan = Boolean(plan && !plan.esLegado)
@@ -245,6 +248,7 @@ const DashboardLayout = () => {
     multisucursal: multisucursalActiva,
     facturacion_arca: facturacionActiva,
     impresion_comandas: impresionActiva,
+    kds: kdsActivo,
   }
   const visible = (item: NavItem) => {
     if (item.path === ROPA_PATH) return restauranteId === ROPA_RESTAURANTE_ID

@@ -230,6 +230,11 @@ const router = createBrowserRouter([
             element: <Stock />,
           },
           {
+            // Pantalla de cocina (módulo kds). Aparte del bundle principal: trae el drag & drop.
+            path: "cocina",
+            lazy: async () => ({ Component: (await import('./pages/Cocina')).default }),
+          },
+          {
             path: "punto-de-venta",
             element: <PuntoDeVentaPos />,
           },
